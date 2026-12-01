@@ -1,0 +1,29 @@
+﻿{
+    "files.watcherExclude": {
+        "**/.venv*/**": true,
+        "**/venv/**": true,
+        "**/node_modules/**": true,
+        "**/__pycache__/**": true,
+        "**/.git/objects/**": true,
+        "**/.next/**": true,
+        "**/dist/**": true,
+        "**/build/**": true,
+        "**/.tmp_audio/**": true,
+        "**/.backups/**": true,
+        "**/.pytest_cache/**": true
+    },
+    "search.exclude": {
+        "**/.venv*/**": true,
+        "**/node_modules/**": true,
+        "**/__pycache__/**": true,
+        "**/.next/**": true,
+        "**/.backups/**": true
+    },
+    "python.analysis.indexing": false,
+    "python.analysis.diagnosticMode": "openFilesOnly",
+    "editor.minimap.enabled": false,
+    "editor.inlayHints.enabled": "off",
+    "workbench.editor.limit.enabled": true,
+    "workbench.editor.limit.value": 8,
+    "workbench.reduceMotion": "on"
+}

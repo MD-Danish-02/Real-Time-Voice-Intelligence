@@ -162,7 +162,7 @@ async def test_vad_start_before_browser_playback_does_not_cancel_generation():
 
 
 @pytest.mark.asyncio
-async def test_telephony_vad_interrupts_active_rtp_playback_once_and_drains_output():
+async def test_telephony_vad_interrupts_active_playback_once_and_drains_output():
     class RecordingOrchestrator:
         _interrupted = False
         _tts_generation_active = False
@@ -220,15 +220,14 @@ async def test_normal_text_turn_completes_without_cancellation_and_has_monotonic
     assert completed["metrics"]["audio_duration_ms"] > 0
 
 
-def test_vad_provider_status_is_truthful_and_english_kokoro_mapping_is_unchanged():
+def test_vad_provider_status_is_truthful_and_piper_voice_mapping_is_configured():
     vad = SileroVADDetector()
     status = vad.runtime_name
     assert "Silero VAD ONNX" in status or "Energy fallback" in status or "Silero VAD PyTorch" in status
-    from app.providers.voice.tts.kokoro import KokoroTTSProvider
+    from app.providers.voice.tts.piper import voice_id_for_language
 
-    provider = KokoroTTSProvider()
-    assert provider._resolve_lang_and_voice("en", None) == ("en-us", "af_heart")
-    assert provider._resolve_lang_and_voice("hi", None) == ("hi", "hf_alpha")
+    assert voice_id_for_language("en") == "en_GB-aru-medium"
+    assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
 
 
 def test_auto_language_explicit_preference_persists_until_caller_changes_it():

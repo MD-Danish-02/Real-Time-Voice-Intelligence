@@ -5,9 +5,9 @@ handlers. Sync tasks run the async services via asyncio.run.
 """
 import asyncio
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -15,6 +15,140 @@ from app.db.session import AsyncSessionLocal
 from app.workers.celery_app import celery_app
 
 logger = get_logger("workers.tasks")
+CALL_JOB_LOCK_LEASE_SECONDS = 600
+DIAL_REQUEST_STARTED = "dial_request_started"
+
+
+def _plivo_post_call_llm_mode() -> str:
+    """Use the configured Groq analysis provider when the active stream uses it."""
+    if settings.LLM_PROVIDER_MODE != "mock":
+        return settings.LLM_PROVIDER_MODE
+    adapter_path = settings.PLIVO_STREAM_LLM_ADAPTER.strip().lower()
+    if (
+        settings.PLIVO_STREAMING_ENABLED
+        and settings.PLIVO_STREAM_LLM_MODE == "adapter"
+        and settings.PLIVO_STREAM_USE_HOSTED_LLM
+        and settings.GROQ_API_KEY.strip()
+        and "groq" in adapter_path
+    ):
+        return "groq"
+    return "mock"
+
+
+def _call_job_claimable_filter(CallJob, now):
+    """Pending jobs and expired pre-dial leases may be claimed by one worker."""
+    lease_cutoff = now - timedelta(seconds=CALL_JOB_LOCK_LEASE_SECONDS)
+    claimable = [
+        (CallJob.status == "pending") & (CallJob.scheduled_at <= now),
+        (CallJob.status == "locked") & (CallJob.updated_at <= lease_cutoff),
+    ]
+    from app.eligibility.engine import active_call_lock_testing_bypass_enabled
+
+    if active_call_lock_testing_bypass_enabled():
+        claimable.extend((
+            (CallJob.status == "testing_pending") & (CallJob.scheduled_at <= now),
+            (CallJob.status == "testing_locked") & (CallJob.updated_at <= lease_cutoff),
+        ))
+    return or_(*claimable)
+
+
+async def _call_for_dial_job(db, job):
+    from app.models.call import Call, CallEvent
+
+    call_id = None
+    if (job.reason or "").startswith("direct:"):
+        try:
+            call_id = uuid.UUID(job.reason.removeprefix("direct:"))
+        except ValueError:
+            return None
+    else:
+        event_result = await db.execute(select(CallEvent.call_id).where(
+            CallEvent.tenant_id == job.tenant_id,
+            CallEvent.event_type == "CALL_DIAL_REQUEST_STARTED",
+            CallEvent.payload_json.contains(str(job.id)),
+        ).order_by(CallEvent.created_at.desc()).limit(1))
+        call_id = event_result.scalar_one_or_none()
+    if call_id is None:
+        return None
+    result = await db.execute(select(Call).where(
+        Call.id == call_id, Call.tenant_id == job.tenant_id,
+    ).with_for_update())
+    return result.scalar_one_or_none()
+
+
+async def _release_dial_job_after_error(job_id: str, *, retryable: bool, error_type: str) -> bool:
+    """Return true only if a repeat attempt is known to be safe before submit."""
+    from app.models.scheduling import CallJob
+
+    async with AsyncSessionLocal() as db:
+        job = (await db.execute(
+            select(CallJob).where(CallJob.id == uuid.UUID(job_id)).with_for_update()
+        )).scalar_one_or_none()
+        if job is None or job.status not in {"locked", "testing_locked"}:
+            return False
+        submitted = job.error == DIAL_REQUEST_STARTED
+        if submitted:
+            job.status = (
+                "testing_dispatched" if job.status == "testing_locked" else "dispatched"
+            )
+            job.error = "Plivo submission began; awaiting provider status reconciliation. Automatic redial is disabled."
+            call = await _call_for_dial_job(db, job)
+            await db.commit()
+            if call is not None:
+                from app.services.call_service import reconcile_plivo_call_status
+                await reconcile_plivo_call_status(db, call)
+            logger.warning("dial_job_post_submission_preserved", job_id=job_id, call_found=call is not None)
+            return False
+        elif retryable:
+            job.status = "testing_pending" if job.status == "testing_locked" else "pending"
+            job.error = f"Worker attempt failed before provider submission ({error_type})."
+        else:
+            job.status = "failed"
+            job.error = f"Worker retries exhausted before provider submission ({error_type})."
+        await db.commit()
+        return bool(not submitted and retryable)
+
+
+async def _expire_direct_dial_reservation(db, job) -> None:
+    """Fail an abandoned direct reservation; never redial an ambiguous request."""
+    from app.models.call import Call
+    from app.models.enums import CallStatus
+
+    if job.error == DIAL_REQUEST_STARTED:
+        job.status = "testing_dispatched" if job.status == "testing_locked" else "dispatched"
+        job.error = "Plivo submission began; awaiting provider status reconciliation. Automatic redial is disabled."
+        try:
+            call_id = uuid.UUID((job.reason or "").removeprefix("direct:"))
+        except ValueError:
+            call_id = None
+        if call_id is not None:
+            call_result = await db.execute(select(Call).where(
+                Call.id == call_id, Call.tenant_id == job.tenant_id,
+            ).with_for_update())
+            call = call_result.scalar_one_or_none()
+            await db.commit()
+            if call is not None:
+                from app.services.call_service import reconcile_plivo_call_status
+                await reconcile_plivo_call_status(db, call)
+            return
+    else:
+        job.status = "failed"
+        job.error = "Expired direct-dial reservation before provider submission."
+        try:
+            call_id = uuid.UUID((job.reason or "").removeprefix("direct:"))
+        except ValueError:
+            call_id = None
+        if call_id is not None:
+            call = (await db.execute(
+                select(Call).where(Call.id == call_id, Call.tenant_id == job.tenant_id)
+            )).scalar_one_or_none()
+            if call is not None and call.status == CallStatus.QUEUED.value:
+                call.status = CallStatus.FAILED.value
+                call.end_reason = "Direct dial reservation expired before provider submission."
+                call.ended_at = datetime.now(timezone.utc)
+                from app.services.call_service import reconcile_terminal_call_state
+                await reconcile_terminal_call_state(db, call)
+    await db.commit()
 
 
 def _run(coro):
@@ -90,8 +224,8 @@ def dispatch_due_call_jobs():
     async def go():
         from app.models.scheduling import CallJob
         async with AsyncSessionLocal() as db:
-            rows = (await db.execute(select(CallJob.id).where(CallJob.status == "pending",
-                                                              CallJob.scheduled_at <= datetime.now(timezone.utc))
+            now = datetime.now(timezone.utc)
+            rows = (await db.execute(select(CallJob.id).where(_call_job_claimable_filter(CallJob, now))
                                      .order_by(CallJob.priority, CallJob.scheduled_at).limit(50))).scalars().all()
             return [str(j) for j in rows]
     for job_id in _run(go()):  # fan out outside the event loop
@@ -100,6 +234,7 @@ def dispatch_due_call_jobs():
 
 @celery_app.task(bind=True, max_retries=3)
 def dial_call(self, job_id: str):
+    claim_error = None
     async def go():
         from app.models.lead import Lead, LeadCallState
         from app.models.scheduling import CallJob
@@ -107,11 +242,32 @@ def dial_call(self, job_id: str):
         from app.services.call_service import dispatch_call_job
         async with AsyncSessionLocal() as db:
             # claim the job atomically so two workers can't dial the same lead
-            job = (await db.execute(select(CallJob).where(CallJob.id == uuid.UUID(job_id))
-                                    .with_for_update(skip_locked=True))).scalar_one_or_none()
-            if job is None or job.status != "pending":
+            now = datetime.now(timezone.utc)
+            job = (await db.execute(select(CallJob).where(
+                CallJob.id == uuid.UUID(job_id), _call_job_claimable_filter(CallJob, now)
+            ).with_for_update(skip_locked=True))).scalar_one_or_none()
+            if job is None:
                 return
-            job.status = "locked"
+            is_direct_reservation = (job.reason or "").startswith("direct:")
+            if job.status == "locked" and is_direct_reservation:
+                await _expire_direct_dial_reservation(db, job)
+                logger.error("direct_dial_reservation_lease_expired", job_id=job_id)
+                return
+            if job.status in {"locked", "testing_locked"} and job.error == DIAL_REQUEST_STARTED:
+                job.status = (
+                    "testing_dispatched" if job.status == "testing_locked" else "dispatched"
+                )
+                job.error = "Plivo submission began; awaiting provider status reconciliation. Automatic redial is disabled."
+                call = await _call_for_dial_job(db, job)
+                await db.commit()
+                if call is not None:
+                    from app.services.call_service import reconcile_plivo_call_status
+                    await reconcile_plivo_call_status(db, call)
+                logger.warning("dial_call_lease_expired_after_provider_submission", job_id=job_id)
+                return
+            testing_worker_lease = job.status in {"testing_pending", "testing_locked"}
+            job.status = "testing_locked" if testing_worker_lease else "locked"
+            job.error = None
             await db.commit()
             lead = (await db.execute(select(Lead).where(Lead.id == job.lead_id))).scalar_one()
             tenant = (await db.execute(select(Tenant).where(Tenant.id == job.tenant_id))).scalar_one()
@@ -119,11 +275,158 @@ def dial_call(self, job_id: str):
             state = (await db.execute(select(LeadCallState).where(LeadCallState.lead_id == lead.id))).scalar_one()
             # job itself is "locked" so exclude it from the active-job check by evaluating engine directly in dispatch
             await dispatch_call_job(db, job, tenant, rules, lead, state, settings_provider(), settings.BACKEND_URL)
-    _run(go())
+    try:
+        _run(go())
+    except Exception as exc:
+        retryable = self.request.retries < self.max_retries
+        safe_to_retry = False
+        try:
+            safe_to_retry = _run(_release_dial_job_after_error(
+                job_id,
+                retryable=retryable,
+                error_type=type(exc).__name__,
+            ))
+        except Exception as recovery_exc:
+            logger.error(
+                "dial_call_lease_recovery_failed",
+                job_id=job_id,
+                error_type=type(recovery_exc).__name__,
+            )
+        if retryable and safe_to_retry:
+            logger.warning(
+                "dial_call_retry_scheduled",
+                job_id=job_id,
+                retry_number=self.request.retries + 1,
+                error_type=type(exc).__name__,
+            )
+            raise self.retry(
+                exc=exc,
+                countdown=min(5 * (2 ** self.request.retries), 300),
+            )
+        logger.error(
+            "dial_call_retry_suppressed_or_exhausted",
+            job_id=job_id,
+            error_type=type(exc).__name__,
+            safe_to_retry=safe_to_retry,
+        )
+        if retryable and not safe_to_retry:
+            # A marker means the provider side effect may have happened. Ack
+            # this task after preserving the reservation; a retry could dial twice.
+            return
+        raise
+
+
+@celery_app.task
+def reconcile_stale_plivo_calls():
+    """Poll old Plivo calls and only close them on provider-confirmed terminal status."""
+    async def go():
+        from app.models.call import Call
+        from app.models.enums import CallStatus
+        from app.services.call_service import reconcile_plivo_call_status
+
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=CALL_JOB_LOCK_LEASE_SECONDS)
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(select(Call).where(
+                Call.telephony_provider == "plivo",
+                Call.status.in_((
+                    CallStatus.QUEUED.value, CallStatus.DIALING.value,
+                    CallStatus.RINGING.value, CallStatus.IN_PROGRESS.value,
+                )),
+                Call.updated_at <= cutoff,
+            ).order_by(Call.updated_at.asc()).limit(100))
+            calls = list(result.scalars().all())
+            outcomes = []
+            for call in calls:
+                outcomes.append(await reconcile_plivo_call_status(db, call))
+            logger.info("stale_plivo_call_reconciliation_completed", calls_checked=len(calls))
+            return outcomes
+    return _run(go())
+
+
+@celery_app.task(bind=True, max_retries=5)
+def process_plivo_post_call_pipeline(self, call_id: str):
+    """Run analysis after the Plivo stream has persisted its captured text frames."""
+    async def go():
+        from app.models.call import Call, CallAnalysis, CallEvent
+        from app.models.enums import CallStatus
+        from app.services.call_service import execute_post_call_pipeline
+
+        async with AsyncSessionLocal() as db:
+            call = (await db.execute(
+                select(Call).where(Call.id == uuid.UUID(call_id), Call.telephony_provider == "plivo")
+            )).scalar_one_or_none()
+            if call is None or call.status != CallStatus.COMPLETED.value:
+                return "call_not_completed"
+            analysis = (await db.execute(
+                select(CallAnalysis).where(CallAnalysis.call_id == call.id)
+            )).scalar_one_or_none()
+            if analysis is not None:
+                return "already_processed"
+            event = (await db.execute(
+                select(CallEvent).where(
+                    CallEvent.call_id == call.id,
+                    CallEvent.event_type == "PLIVO_STREAM_TRANSCRIPT",
+                ).order_by(CallEvent.created_at.desc()).limit(1)
+            )).scalars().first()
+            if event is None:
+                logger.info("plivo_post_call_skipped_transcript_missing", call_id=call_id)
+                return "transcript_unavailable"
+            import json
+            try:
+                segments = json.loads(event.payload_json or "[]")
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise ValueError("Stored Plivo transcript event is invalid.") from exc
+            if not isinstance(segments, list) or not segments:
+                logger.info("plivo_post_call_skipped_transcript_empty", call_id=call_id)
+                return "transcript_unavailable"
+            segments = [
+                item for item in segments
+                if isinstance(item, dict)
+                and item.get("speaker") in ("ai", "customer")
+                and isinstance(item.get("text"), str)
+                and item["text"].strip()
+            ]
+            if not segments:
+                logger.info("plivo_post_call_skipped_transcript_unusable", call_id=call_id)
+                return "transcript_unavailable"
+            full_text = "\n".join(item["text"] for item in segments)
+            from app.core.config import settings
+            llm_mode = _plivo_post_call_llm_mode()
+            if settings.LLM_PROVIDER_MODE == "mock" and llm_mode == "groq":
+                # The live Plivo pipeline can deliberately use Groq while the
+                # legacy/general LLM provider remains mock. Reuse that same
+                # configured provider for post-call structured analysis.
+                llm_mode = "groq"
+                logger.info("plivo_post_call_using_active_stream_llm", call_id=call_id, provider="groq")
+            if llm_mode == "mock":
+                from app.models.call import Transcript
+                from app.services.call_service import save_transcript
+
+                existing_transcript = (await db.execute(
+                    select(Transcript).where(Transcript.call_id == call.id)
+                )).scalar_one_or_none()
+                if existing_transcript is None:
+                    await save_transcript(db, call, segments)
+                logger.warning(
+                    "plivo_post_call_analysis_skipped_mock_llm",
+                    call_id=call_id,
+                    transcript_persisted=True,
+                )
+                return "transcript_persisted_analysis_unconfigured"
+            await execute_post_call_pipeline(db, call, segments, full_text=full_text, llm_mode=llm_mode)
+            return "processed"
+
+    try:
+        return _run(go())
+    except Exception as exc:
+        logger.error("plivo_post_call_pipeline_failed", call_id=call_id, error_type=type(exc).__name__)
+        if self.request.retries >= self.max_retries:
+            raise
+        raise self.retry(exc=exc, countdown=min(5 * (2 ** self.request.retries), 300))
 
 
 def settings_provider() -> str:
-    return "mock" if settings.TELEPHONY_PROVIDER_MODE == "mock" else settings.TELEPHONY_PROVIDER_MODE
+    return settings.TELEPHONY_PROVIDER_MODE
 
 
 @celery_app.task

@@ -1,0 +1,22 @@
+﻿[
+    {
+        "original_path":  "apps/api/app/providers/voice/groq_adapters.py",
+        "snapshot_path":  "apps/api/app/providers/voice/groq_adapters.py",
+        "sha256":  "01BAE5BFE5FEDF78BC1DB6B0D054340B4D2840B2A98F2AF070FED2935CE5A61C"
+    },
+    {
+        "original_path":  "apps/api/app/services/knowledge_service.py",
+        "snapshot_path":  "apps/api/app/services/knowledge_service.py",
+        "sha256":  "7A64F0EB7DDE348DFEABABAF6515A8B82528151F3FC43E7CB3B9C256113A9924"
+    },
+    {
+        "original_path":  "apps/api/tests_isolated/test_voice_normalization.py",
+        "snapshot_path":  "apps/api/tests_isolated/test_voice_normalization.py",
+        "sha256":  "F91AE12AEF5F949D27D4FF1656630115BED77DEF48CF20DEB3540166C2136CA0"
+    },
+    {
+        "original_path":  "apps/api/tests_isolated/test_knowledge_retrieval_quality.py",
+        "snapshot_path":  "apps/api/tests_isolated/test_knowledge_retrieval_quality.py",
+        "sha256":  "B6EC8AB5A92110E8E3372A7F79279236A2676729A44A42A686CA17A39BAB2D51"
+    }
+]

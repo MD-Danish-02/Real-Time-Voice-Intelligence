@@ -1,0 +1,38 @@
+﻿[
+    {
+        "path":  "apps/api/app/automation/engine.py",
+        "sha256":  "72D597FD960ACCB105127CAF1F8CB0A9D1975546B42D80F5E4D3CF335912D6F3"
+    },
+    {
+        "path":  "apps/api/app/providers/crm/google_sheets.py",
+        "sha256":  "E93516D4F9A763338DA354955C4AC75D4FD77600FECC8ACB7D35D55F9730C260"
+    },
+    {
+        "path":  "apps/api/app/services/crm_service.py",
+        "sha256":  "39ABBDB08F3854515E24E065BED26298D543BFE9245BBE43C09D843AC131E221"
+    },
+    {
+        "path":  "apps/api/app/workers/celery_app.py",
+        "sha256":  "A151D90F4153F9A88D7930CF35F07FB594F8F74B30D8306C0C3A2E4E61F58648"
+    },
+    {
+        "path":  "apps/api/app/workers/tasks.py",
+        "sha256":  "9C7A9DF728C8FFD0F714692B31FFB8F4B34BCF8BD9D6AF84DA9DC28B5E363CA5"
+    },
+    {
+        "path":  "apps/api/tests/test_crm_sync.py",
+        "sha256":  "4390482C1C975C70327CD7944FB473B8C89BE41F09D463B0DC515F6EF50D1053"
+    },
+    {
+        "path":  "apps/api/tests/test_google_sheets_and_custom_api.py",
+        "sha256":  "C07055D802ABA40292DC3464FC5519FB799C01BF50D4C472FB18EE6A53DF4A4D"
+    },
+    {
+        "path":  "apps/web/app/page.tsx",
+        "sha256":  "2AAD199D54A254BC56110D6615801CCDFD70E5C90DE8D6759CB5054F4815DA36"
+    },
+    {
+        "path":  "apps/web/app/WorkspaceModules.tsx",
+        "sha256":  "C425DD577D1A837E9993D3D8F74E8BDEBE700E8228071CDD1727DDF87D7A0290"
+    }
+]

@@ -1,0 +1,19 @@
+﻿{
+    "created_utc":  "2026-11-27T07:14:38.5713599Z",
+    "repository_root":  ".",
+    "files":  [
+
+              ],
+    "created_files":  [
+                          {
+                              "path":  "scripts/diagnose_knowledge_retrieval.py",
+                              "sha256_after_creation":  "10E5F6A13E766DAB0586893C506D9D062B46D0225C1B0BF7AAFB6FC1AC703846",
+                              "created_by_this_change":  true
+                          },
+                          {
+                              "path":  "apps/api/tests_isolated/test_knowledge_tenant_isolation.py",
+                              "sha256_after_creation":  "324BFEDB529BD303B91032DEB00A76F94E30CA0813491D5AF1A0F7E734097AEB",
+                              "created_by_this_change":  true
+                          }
+                      ]
+}

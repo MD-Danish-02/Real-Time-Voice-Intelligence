@@ -1,0 +1,14 @@
+﻿{
+    "created_utc":  "2026-11-23T06:35:31.3254141Z",
+    "files":  [
+                  ".env",
+                  ".env.example",
+                  "apps/api/app/core/config.py",
+                  "apps/api/Dockerfile",
+                  "apps/api/test_voice_quality_unit.py",
+                  "apps/api/test_voice_audio_regressions.py",
+                  "apps/api/tests/test_voice_pipeline_regressions.py",
+                  "apps/api/tests/test_plivo_stream.py",
+                  "apps/api/tests/test_piper_tts.py"
+              ]
+}

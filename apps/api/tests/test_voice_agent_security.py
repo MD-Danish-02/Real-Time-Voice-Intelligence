@@ -255,22 +255,6 @@ async def test_oauth_state_signed_and_callback_needs_no_bearer(client, tenant_a)
     assert r.status_code == 400 and r.json()["error"]["code"] == "INVALID_STATE"
 
 
-async def test_ari_events_drive_call_lifecycle(client, tenant_a):
-    from app.telephony.asterisk.event_handler import handle_ari_event
-    db, tenant, rules, lead, state, call = await _ctx(client, tenant_a)
-    async with db:
-        call.provider_call_id, call.status, call.answered_at = "chan-1", "dialing", None
-        await db.commit()
-    await handle_ari_event({"type": "ChannelStateChange", "channel": {"id": "chan-1", "state": "Ringing"}})
-    await handle_ari_event({"type": "ChannelStateChange", "channel": {"id": "chan-1", "state": "Up"}})
-    await handle_ari_event({"type": "ChannelStateChange", "channel": {"id": "unknown-chan", "state": "Up"}})  # ignored
-    d = (await client.get(f"/api/v1/calls/{call.id}", headers=tenant_a)).json()
-    assert d["status"] == "in_progress" and d["answered_at"]
-    await handle_ari_event({"type": "StasisEnd", "channel": {"id": "chan-1"}})
-    d = (await client.get(f"/api/v1/calls/{call.id}", headers=tenant_a)).json()
-    assert d["status"] == "completed" and d["duration_seconds"] is not None
-
-
 async def test_security_headers_present(client):
     r = await client.get("/health")
     assert r.headers.get("x-content-type-options") == "nosniff"

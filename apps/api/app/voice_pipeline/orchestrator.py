@@ -64,7 +64,7 @@ class TurnResult:
     metrics: TurnLatencyMetrics = field(default_factory=TurnLatencyMetrics)
 
 
-SYSTEM_PROMPT_TEMPLATE = """You are Riya from {company_name}, a helpful voice assistant.
+SYSTEM_PROMPT_TEMPLATE = """You are Rohan from {company_name}, a helpful voice assistant.
 
 LANGUAGE: {language_instruction}
 
@@ -262,13 +262,19 @@ class VoiceCallOrchestrator:
         await self.notify_interruption()
         self._interrupted = False
 
-    async def _stream_tts(self, text: str, speech_end_at: Optional[float] = None) -> AudioStreamStats:
+    async def _stream_tts(
+        self,
+        text: str,
+        speech_end_at: Optional[float] = None,
+        greeting_started_at: Optional[float] = None,
+    ) -> AudioStreamStats:
         """Measure model generation separately from awaited WebSocket/audio sends."""
         stats = AudioStreamStats()
         request_started = time.perf_counter()
         tts_language = self.language if self.language in ("hi", "en", "hinglish") else "hi"
         iterator = self.tts.synthesize_stream(text=text, language=tts_language).__aiter__()
         self._tts_generation_active = True
+        first_greeting_chunk_logged = False
         try:
             while True:
                 generation_started = time.perf_counter()
@@ -278,6 +284,19 @@ class VoiceCallOrchestrator:
                     break
                 generated_at = time.perf_counter()
                 stats.generation_ms += (generated_at - generation_started) * 1000.0
+                interrupted = self._interrupted
+                skipped = interrupted or not chunk or self.on_audio_chunk is None
+                if greeting_started_at is not None and not first_greeting_chunk_logged:
+                    logger.info(
+                        "greeting_first_audio_chunk_received",
+                        audio_chunk_bytes=len(chunk),
+                        interrupted=interrupted,
+                        skipped=skipped,
+                        elapsed_since_greeting_start_ms=round(
+                            (generated_at - greeting_started_at) * 1000.0, 1
+                        ),
+                    )
+                    first_greeting_chunk_logged = True
                 if stats.ttfa_ms is None:
                     stats.ttfa_ms = (generated_at - request_started) * 1000.0
                     if speech_end_at is not None:
@@ -424,11 +443,12 @@ class VoiceCallOrchestrator:
         if self._greeting_started:
             return SynthesisResult(audio_bytes=b"", sample_rate=16000, format="pcm16")
         self._greeting_started = True
+        greeting_started_at = time.perf_counter()
         company = self.context.get("company", {}).get("name", "VoxAI")
         greeting = (
-            f"नमस्ते, मैं {company} से रिया बोल रही हूँ। क्या अभी बात करना सुविधाजनक है?"
+            f"नमस्ते, मैं {company} से रोहन बोल रहा हूँ। क्या अभी बात करना ठीक रहेगा?"
             if self.language == "hi" else
-            f"Hello! This is Riya from {company}. Is now a good time to speak for a minute?"
+            f"Hello! This is Rohan from {company}. Is now a good time to talk for a minute?"
         )
 
         self.conversation.append({"role": "assistant", "content": greeting})
@@ -441,7 +461,15 @@ class VoiceCallOrchestrator:
         })
 
         await self._emit("AI_RESPONSE_STARTED", {"text": greeting})
-        stream_stats = await self._stream_tts(greeting)
+        stream_stats = await self._stream_tts(greeting, greeting_started_at=greeting_started_at)
+        if not stream_stats.chunks:
+            logger.warning(
+                "greeting_tts_stream_completed_without_audio",
+                elapsed_since_greeting_start_ms=round(
+                    (time.perf_counter() - greeting_started_at) * 1000.0, 1
+                ),
+                generated_audio_bytes=0,
+            )
         combined = b"".join(stream_stats.chunks)
         audio = SynthesisResult(audio_bytes=combined, sample_rate=16000, format="pcm16")
         await self._emit("AI_RESPONSE_COMPLETED", {

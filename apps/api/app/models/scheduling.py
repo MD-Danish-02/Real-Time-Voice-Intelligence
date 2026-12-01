@@ -12,9 +12,11 @@ from app.models.enums import CallbackStatus, CallJobStatus, MeetingStatus, Whats
 class CallJob(Base, UUIDPKMixin, TenantScopedMixin, TimestampMixin):
     """
     The call queue. A partial-unique constraint (enforced in the migration)
-    guarantees only one active (pending/locked/dispatched) job can exist
-    per lead at a time - this is the DB-level half of duplicate-call
-    protection; the Redis lock in the eligibility engine is the other half.
+    guarantees only one queued/worker/provider-active job (pending/locked/
+    dispatched) can exist per lead. Explicit non-production direct-call tests
+    use explicit testing_* statuses to retain idempotency/worker leases
+    without colliding with that queue index. Testing queue states are
+    claimable only while the non-production active-call testing bypass is on.
     """
     __tablename__ = "call_jobs"
 

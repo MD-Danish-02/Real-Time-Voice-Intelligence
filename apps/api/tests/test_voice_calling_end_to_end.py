@@ -1,11 +1,6 @@
 """
-Comprehensive End-to-End Voice Calling Test Suite.
-Tests all 19 Phase 24 requirements:
-1. ARI connection
-2. Asterisk event handling
-3. external media creation
-4. media session lifecycle
-5. Pipecat pipeline
+Offline voice and call-service regression tests. Legacy Asterisk/RTP tests
+are retired; Plivo stream tests live in test_plivo_stream.py.
 6. Silero VAD
 7. faster-whisper
 8. Groq
@@ -49,12 +44,9 @@ from app.providers.voice.tts.chatterbox import (
     split_into_clauses,
 )
 from app.services import call_service
-from app.telephony.asterisk.ari_client import AsteriskARIClient
-from app.telephony.asterisk.event_handler import handle_ari_event
 from app.voice_pipeline.agent_tools import AgentToolExecutor
 from app.voice_pipeline.context_engine import build_call_context
 from app.voice_pipeline.orchestrator import VoiceCallOrchestrator
-from app.voice_pipeline.rtp_bridge import CallMediaSession, RTPPacketizer, media_session_manager
 from app.voice_pipeline.session import create_live_voice_session
 from app.voice_pipeline.vad import SileroVADDetector
 
@@ -67,51 +59,6 @@ def make_pcm16_audio(duration_sec: float = 1.0, freq: float = 440.0) -> bytes:
     num_samples = int(sample_rate * duration_sec)
     samples = [int(15000 * math.sin(2 * math.pi * freq * (i / sample_rate))) for i in range(num_samples)]
     return struct.pack(f"<{len(samples)}h", *samples)
-
-
-# ==============================================================================
-# 1. ARI connection & 3. External Media Creation & Bridge Management
-# ==============================================================================
-@pytest.mark.asyncio
-async def test_ari_client_methods():
-    client = AsteriskARIClient()
-    assert client.base_url == settings.ARI_BASE_URL
-    assert client.auth == (settings.ARI_USERNAME, settings.ARI_PASSWORD)
-    # Ping should return False gracefully in sandbox without crashing
-    reachable = await client.ping()
-    assert isinstance(reachable, bool)
-
-
-# ==============================================================================
-# 4. Media Session Lifecycle & RTP Packetization
-# ==============================================================================
-def test_rtp_packetizer_and_depacketizer():
-    packetizer = RTPPacketizer(ssrc=12345)
-    pcm_payload = make_pcm16_audio(duration_sec=0.02)  # 20ms = 640 bytes
-    packet = packetizer.pack(pcm_payload)
-
-    assert len(packet) == 12 + len(pcm_payload)
-    pt, seq, ts, extracted_pcm = RTPPacketizer.unpack(packet)
-    assert pt == 0  # Static G.711 mu-law payload for Asterisk externalMedia.
-    assert extracted_pcm == pcm_payload
-
-
-def test_media_session_manager_allocation():
-    port1 = media_session_manager.allocate_port()
-    port2 = media_session_manager.allocate_port()
-    assert port1 != port2
-
-    session = media_session_manager.create_session("call-test-123")
-    assert session.call_id == "call-test-123"
-    assert session.local_port in range(settings.VOICE_RTP_PORT_START, settings.VOICE_RTP_PORT_END + 100)
-
-    # Interruption clears playback
-    session.queue_outbound_audio(b"\x00" * 1280)
-    session.interrupt()
-    assert session._outbound_queue.empty()
-
-    media_session_manager.close_session("call-test-123")
-    assert media_session_manager.get_session("call-test-123") is None
 
 
 # ==============================================================================
@@ -151,13 +98,13 @@ async def test_chatterbox_normalization_and_synthesis():
     assert "99 percent" in norm
     assert "A I" in norm
 
-    clauses = split_into_clauses("Namaste! Main Riya bol rahi hoon, aap kaise hain? Business kaisa chal raha hai?")
+    clauses = split_into_clauses("Namaste! Main Rohan bol raha hoon, aap kaise hain? Business kaisa chal raha hai?")
     assert len(clauses) >= 2
 
     # Use the deterministic test provider; live/local Chatterbox execution is
     # reserved for an explicitly launched manual diagnostic.
     provider = MockTTSProvider()
-    res = await provider.synthesize(text="Namaste, main Riya bol rahi hoon.")
+    res = await provider.synthesize(text="Namaste, main Rohan bol raha hoon.")
     assert len(res.audio_bytes) > 0
     assert res.sample_rate == 16000
     assert res.format == "pcm16"
@@ -198,6 +145,24 @@ async def test_stt_and_llm_providers():
 # ==============================================================================
 # 5. Pipecat Pipeline, 18. Interruption/Barge-in, 19. Latency Measurement
 # ==============================================================================
+@pytest.mark.asyncio
+async def test_orchestrator_hindi_greeting_uses_rohan_persona():
+    orch = VoiceCallOrchestrator(
+        stt=MockSTTProvider(),
+        llm=MockLLMProvider(),
+        tts=MockTTSProvider(),
+        tool_executor=object(),
+        context={"company": {"name": "VoxAI"}},
+        language="hi",
+    )
+
+    greeting_audio = await orch.opening_greeting()
+
+    assert greeting_audio.audio_bytes
+    assert "Rohan" in orch.conversation[0]["content"]
+    assert "रोहन बोल रहा हूँ" in orch.transcript_segments[-1]["text"]
+
+
 @pytest.mark.asyncio
 async def test_orchestrator_turn_with_latency_and_barge_in():
     async with AsyncSessionLocal() as db:
@@ -269,7 +234,7 @@ async def test_post_call_pipeline_and_transcript_persistence():
         await db.commit()
 
         segments = [
-            {"speaker": "ai", "text": "Namaste Priya ji, main Riya bol rahi hoon.", "started_at_ms": 0, "confidence": 1.0},
+            {"speaker": "ai", "text": "Namaste Priya ji, main Rohan bol raha hoon.", "started_at_ms": 0, "confidence": 1.0},
             {"speaker": "customer", "text": "Hi, mujhe product demo schedule karna hai.", "started_at_ms": 2500, "confidence": 0.95},
             {"speaker": "ai", "text": "Sure, main calendar check karti hoon.", "started_at_ms": 6000, "confidence": 1.0},
         ]
@@ -291,42 +256,7 @@ async def test_post_call_pipeline_and_transcript_persistence():
 
 
 # ==============================================================================
-# 14. Tenant Routing & 16. Inbound Routing
-# ==============================================================================
-@pytest.mark.asyncio
-async def test_inbound_call_routing():
-    async with AsyncSessionLocal() as db:
-        tenant = (await db.execute(select(Tenant).where(Tenant.is_active == True).limit(1))).scalar_one_or_none()
-        if not tenant:
-            tenant = Tenant(name="Inbound Org", slug="inbound-org", is_active=True)
-            db.add(tenant)
-            await db.commit()
-
-        # Simulate ARI StasisStart event for incoming phone call
-        fake_event = {
-            "type": "StasisStart",
-            "channel": {
-                "id": f"chan-inbound-{uuid.uuid4().hex[:6]}",
-                "name": "PJSIP/inbound-0000001",
-                "caller": {"number": "+919988776655"},
-                "dialplan": {"exten": "+911122334455"},
-                "state": "Ringing",
-            },
-            "args": ["inbound", "+911122334455"],
-        }
-
-        await handle_ari_event(fake_event)
-
-        # Check call record created in DB
-        call = (await db.execute(select(Call).where(Call.provider_call_id == fake_event["channel"]["id"]))).scalar_one_or_none()
-        assert call is not None
-        assert call.direction == "inbound"
-        assert call.from_number == "+919988776655"
-        assert call.to_number == "+911122334455"
-
-
-# ==============================================================================
-# 13. TTS Latency Benchmark Runner
+# Post-call pipeline and latency benchmark`r`n# ==============================================================================
 # ==============================================================================
 @pytest.mark.asyncio
 async def test_tts_benchmark_execution():

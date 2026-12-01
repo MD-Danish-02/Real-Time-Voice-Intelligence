@@ -87,7 +87,7 @@ class AgentToolExecutor:
 
     async def _tool_search_knowledge(self, query: str) -> dict:
         if self.db is None:
-            return {"results": [{"content": "VoxAI provides voice AI calling agents starting at INR 15,000/month with full CRM integration, real-time speech analytics, and human agent handoff.", "title": "VoxAI Pricing and Solutions"}]}
+            raise RuntimeError("Knowledge lookup is unavailable; no unverified product claims may be used.")
         hits = await search_knowledge(self.db, self.tenant_id, query, top_k=3)
         return {"results": hits}
 

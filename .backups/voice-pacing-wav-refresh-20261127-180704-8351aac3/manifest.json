@@ -1,0 +1,45 @@
+﻿{
+    "created_at":  "2026-11-27T18:07:05.2227401+05:30",
+    "repository_root":  "C:\\Users\\Aman\\OneDrive - VVNT\\Documents\\ChatGPT\\AI-Final-Voice-Agent",
+    "originals":  [
+                      {
+                          "path":  "apps/api/app/voice_pipeline/plivo_stream.py",
+                          "backup":  "originals/apps/api/app/voice_pipeline/plivo_stream.py",
+                          "sha256":  "3BE82656277D967BB123EE26563026E12DC57B257DB5D9ED195D731E1538E5A9",
+                          "bytes":  45269
+                      },
+                      {
+                          "path":  "scripts/smoke_piper_wav.py",
+                          "backup":  "originals/scripts/smoke_piper_wav.py",
+                          "sha256":  "F77EBBBB0DF4DCEC9B06FC6DE84B65C06D08460263F30D3CFFAA54A45CB02B96",
+                          "bytes":  4543
+                      },
+                      {
+                          "path":  "apps/api/tests_isolated/test_voice_normalization.py",
+                          "backup":  "originals/apps/api/tests_isolated/test_voice_normalization.py",
+                          "sha256":  "7E8C316FA53CBF5DCACBFA966FF57BF0EB9BA44C56BE0440E8AD3DEBC4C42077",
+                          "bytes":  8744
+                      },
+                      {
+                          "path":  ".tmp_audio/test_english_raw.wav",
+                          "backup":  "originals/.tmp_audio/test_english_raw.wav",
+                          "sha256":  "F6532F9FE2B1A48D00D71D908C4359A5BEDD7E7629A692B3F77E3180DF3A3418",
+                          "bytes":  214410
+                      },
+                      {
+                          "path":  ".tmp_audio/test_hindi_raw.wav",
+                          "backup":  "originals/.tmp_audio/test_hindi_raw.wav",
+                          "sha256":  "69D5300A6E895796570D7A5842E595AF211EE9D1357B7415F29C004F361F58FD",
+                          "bytes":  122646
+                      },
+                      {
+                          "path":  ".tmp_audio/test_hinglish_raw.wav",
+                          "backup":  "originals/.tmp_audio/test_hinglish_raw.wav",
+                          "sha256":  "641AD4F763677944DD24754B49D53C10B51D32D45EDEE03E1879EC38079FB74A",
+                          "bytes":  247476
+                      }
+                  ],
+    "created_files":  [
+
+                      ]
+}

@@ -25,17 +25,6 @@ class Call(Base, UUIDPKMixin, TenantScopedMixin, TimestampMixin):
     from_number: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     to_number: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
 
-    # Dedicated Asterisk channel identifier (e.g. "1698547281.42") tracked separately from provider_call_id (Plivo Request UUID).
-    # NOTE: Tracked on instance/session in Phase 1 to avoid UndefinedColumn error prior to migration.
-    # Migration required before database persistence: ALTER TABLE calls ADD COLUMN asterisk_channel_id VARCHAR(255);
-    @property
-    def asterisk_channel_id(self) -> Optional[str]:
-        return getattr(self, "_asterisk_channel_id", None)
-
-    @asterisk_channel_id.setter
-    def asterisk_channel_id(self, val: Optional[str]) -> None:
-        self._asterisk_channel_id = val
-
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     answered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

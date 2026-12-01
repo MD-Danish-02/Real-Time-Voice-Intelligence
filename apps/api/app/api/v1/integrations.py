@@ -32,7 +32,7 @@ async def list_integrations(ctx: RequestContext = Depends(require_any_role), db:
             "hubspot": bool(settings.HUBSPOT_CLIENT_ID), "salesforce": bool(settings.SALESFORCE_CLIENT_ID),
             "zoho": bool(settings.ZOHO_CLIENT_ID), "pipedrive": bool(settings.PIPEDRIVE_CLIENT_ID),
             "google": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),
-            "exotel": bool(settings.EXOTEL_API_KEY), "plivo": bool(settings.PLIVO_AUTH_ID),
+            "plivo": bool(settings.PLIVO_AUTH_ID),
             "whatsapp": bool(settings.WHATSAPP_ACCESS_TOKEN), "groq": bool(settings.GROQ_API_KEY),
         },
         "connections": {"google_calendar": bool(calendar)},

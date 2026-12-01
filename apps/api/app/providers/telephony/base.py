@@ -1,7 +1,5 @@
 """
-Telephony provider abstraction. Wraps outbound dialing, hangup, transfer
-and inbound-call handling for whichever carrier a tenant uses (Exotel,
-Plivo, or a generic SIP trunk fronted by our own Asterisk box).
+Plivo Voice API contract used by the outbound call service.
 """
 from abc import ABC, abstractmethod
 from dataclasses import dataclass

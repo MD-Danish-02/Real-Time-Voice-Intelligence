@@ -1,5 +1,7 @@
 'use client';
 
+import { AcousticMark, JadeSculpture, Wordmark } from '@/components/Porcelain';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -29,11 +31,11 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="auth-shell">
+    <div className="auth-shell"><aside className="auth-editorial"><Wordmark /><div><p className="eyebrow">VoxAI Porcelain</p><h2>Every conversation.<br/><em>A little more human.</em></h2><p>Knowledge, conversations and customer relationships. In one considered workspace.</p></div><JadeSculpture /><small>Voice intelligence, refined.</small></aside>
       <div className="auth-card">
         <div className="auth-brand">
-          <div className="auth-brand-mark"><Bot size={22} /></div>
-          <span>vox<span className="brand-accent">ai</span></span>
+          <div className="auth-brand-mark"><AcousticMark size={30} /></div>
+          <span className="auth-wordmark">VoxAI</span>
         </div>
         {!sent ? <>
           <h1>Reset your password</h1>
@@ -41,7 +43,7 @@ export default function ForgotPasswordPage() {
           <form onSubmit={handleSubmit} className="auth-form">
             <label className="field-label" htmlFor="reset-email">Email</label>
             <input id="reset-email" className="field-input" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" autoFocus />
-            {error && <div className="modal-error"><AlertCircle size={15} /> {error}</div>}
+            {error && <div className="modal-error" role="alert"><AlertCircle size={15} /> {error}</div>}
             <button className="button button-primary auth-submit" type="submit" disabled={loading}>
               {loading ? <><Loader2 size={16} className="spin" />Sending…</> : <>Send reset link <ArrowRight size={16} /></>}
             </button>

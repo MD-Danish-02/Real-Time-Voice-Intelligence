@@ -1,5 +1,6 @@
 'use client';
 
+import { AcousticMark, AcousticRibbon, JadeSculpture, ProviderLogo, Wordmark, useDialogFocus, SummaryBars } from '@/components/Porcelain';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -24,7 +25,6 @@ import {
   Loader2,
   LogOut,
   Menu,
-  MoreHorizontal,
   Phone,
   Plus,
   RefreshCw,
@@ -45,13 +45,15 @@ import {
   analyticsApi,
   meetingsApi,
 } from '@/lib/api';
-import { AnalyticsModule, CallsModule, IntegrationsModule, MeetingsModule, SettingsModule } from './WorkspaceModules';
+import { AnalyticsModule, CallbacksModule, CallsModule, IntegrationsModule, MeetingsModule, SettingsModule } from './WorkspaceModules';
 import { useAuth } from '@/lib/auth-context';
 import { useRouter } from 'next/navigation';
 import type {
   AgentStatus,
   CRMConnection,
   ColumnMapping,
+  SheetColumnMapping,
+  CRMSyncJob,
   ImportConfirmResponse,
   ImportPreviewResponse,
   Lead,
@@ -63,7 +65,7 @@ import type {
   Meeting,
 } from '@/lib/types';
 
-type View = 'Dashboard' | 'CRM' | 'Knowledge' | 'Calls' | 'Meetings' | 'Analytics' | 'Integrations' | 'Settings';
+type View = 'Dashboard' | 'CRM' | 'Knowledge' | 'Calls' | 'Callbacks' | 'Meetings' | 'Analytics' | 'Integrations' | 'Settings';
 
 type NavItem = { label: View; icon: typeof LayoutDashboard };
 
@@ -72,6 +74,7 @@ const navItems: NavItem[] = [
   { label: 'CRM', icon: Users },
   { label: 'Knowledge', icon: BookOpen },
   { label: 'Calls', icon: Phone },
+  { label: 'Callbacks', icon: CalendarDays },
   { label: 'Meetings', icon: CalendarDays },
   { label: 'Analytics', icon: BarChart3 },
   { label: 'Integrations', icon: Link2 },
@@ -81,29 +84,33 @@ const navItems: NavItem[] = [
 const onboardingSteps = [
   { number: '01', title: 'Connect your CRM', description: 'Bring your leads into one calm workspace.', icon: Database },
   { number: '02', title: 'Add your knowledge', description: 'Give your agent the context to be useful.', icon: BookOpen },
-  { number: '03', title: 'Activate your agent', description: 'Review your setup and start when ready.', icon: Zap },
+  { number: '03', title: 'Check voice readiness', description: 'Confirm Piper and the selected streaming LLM are ready.', icon: Activity },
+  { number: '04', title: 'Activate calling', description: 'Enable automatic calls after the workspace is ready.', icon: Zap },
 ];
 
 type IntegrationDef = {
   name: string;
   description: string;
   color: string;
-  mark: string;
   type: 'credential' | 'upload' | 'oauth';
 };
 
 const integrations: IntegrationDef[] = [
-  { name: 'HubSpot', description: 'Sync contacts, lifecycle stages, and activities.', color: '#ff6846', mark: 'H', type: 'oauth' },
-  { name: 'Salesforce', description: 'Connect leads, contacts, and opportunity context.', color: '#0ea5e9', mark: 'S', type: 'oauth' },
-  { name: 'Zoho', description: 'Connect leads and customer records from Zoho CRM.', color: '#e85d3f', mark: 'Z', type: 'oauth' },
-  { name: 'Pipedrive', description: 'Keep deal stages and lead activity in step.', color: '#263238', mark: 'P', type: 'oauth' },
-  { name: 'Google Sheets', description: 'Import a collaborative lead source with Google OAuth.', color: '#16a34a', mark: 'G', type: 'oauth' },
-  { name: 'Excel', description: 'Upload an Excel workbook and import leads directly.', color: '#10B981', mark: 'E', type: 'upload' },
-  { name: 'CSV', description: 'Upload a CSV file with your lead data.', color: '#F59E0B', mark: 'C', type: 'upload' },
-  { name: 'Custom REST API', description: 'Connect a custom endpoint as a lead source.', color: '#7C3AED', mark: 'A', type: 'credential' },
+  { name: 'HubSpot', description: 'Sync contacts, lifecycle stages, and activities.', color: '#ff6846', type: 'oauth' },
+  { name: 'Salesforce', description: 'Connect leads, contacts, and opportunity context.', color: '#0ea5e9', type: 'oauth' },
+  { name: 'Zoho', description: 'Connect leads and customer records from Zoho CRM.', color: '#e85d3f', type: 'oauth' },
+  { name: 'Pipedrive', description: 'Keep deal stages and lead activity in step.', color: '#263238', type: 'oauth' },
+  { name: 'Google Sheets', description: 'Import a collaborative lead source with Google OAuth.', color: '#16a34a', type: 'oauth' },
+  { name: 'Excel', description: 'Upload an Excel workbook and import leads directly.', color: '#10B981', type: 'upload' },
+  { name: 'CSV', description: 'Upload a CSV file with your lead data.', color: '#F59E0B', type: 'upload' },
+  { name: 'Custom REST API', description: 'Connect a custom endpoint as a lead source.', color: '#7C3AED', type: 'credential' },
 ];
 
 const fieldOptions = ['name', 'phone', 'email', 'company', 'status', 'notes'] as const;
+const sheetFieldOptions: (keyof SheetColumnMapping)[] = [
+  'name', 'phone', 'email', 'company', 'status', 'notes', 'external_id',
+  'call_status', 'call_outcome', 'call_summary', 'call_timestamp', 'callback_at',
+];
 
 function EmptyState({ icon: Icon, title, description, action, onAction }: { icon: typeof FileText; title: string; description: string; action?: string; onAction?: () => void }) {
   return (
@@ -125,55 +132,68 @@ function statusBadgeClass(status: string): string {
 function useAgentStatus() {
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    const result = await agentApi.getStatus();
-    if (result.ok) setStatus(result.data);
-    setLoading(false);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useCallback(async (silent = false) => {
+    if (!silent) { setLoading(true); setError(null); }
+    try {
+      const result = await agentApi.getStatus();
+      if (result.ok) { setStatus(result.data); setError(null); }
+      else setError(result.error);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load agent readiness.');
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
-  return { status, loading, refresh };
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(true), 30000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+  return { status, loading, error, refresh };
 }
 
-function agentLabel(status: AgentStatus | null): { text: string; color: string } {
+function agentLabel(status: AgentStatus | null, loading = false, error: string | null = null): { text: string; color: string } {
+  if (loading) return { text: 'Checking readiness', color: '#F59E0B' };
+  if (error) return { text: 'Status unavailable', color: '#F59E0B' };
   if (!status) return { text: 'Waiting for setup', color: '#F59E0B' };
-  if (status.ai_ready || (status.crm_connected > 0 && status.knowledge_count > 0)) return { text: 'AI Ready', color: '#10B981' };
-  if (status.knowledge_count > 0 && status.crm_connected === 0) return { text: 'Connect CRM', color: '#06B6D4' };
-  if (status.crm_connected > 0 || status.lead_count > 0) return { text: 'Add knowledge', color: '#06B6D4' };
+  if (status.ai_ready) return { text: status.agent_active ? 'AI Active' : 'AI Ready', color: '#10B981' };
+  if (status.crm_connected === 0) return { text: 'Connect CRM', color: '#06B6D4' };
+  if (!status.knowledge_ready) return { text: 'Process knowledge', color: '#06B6D4' };
+  if (!status.voice_pipeline_ready) return { text: 'Voice setup needed', color: '#F59E0B' };
+  if (!status.agent_active) return { text: 'Enable automatic calls', color: '#06B6D4' };
   return { text: 'Waiting for setup', color: '#F59E0B' };
 }
 
-function Sidebar({ activeView, onNavigate, isOpen, onClose, agentStatus, tenantName, initials }: { activeView: View; onNavigate: (view: View) => void; isOpen: boolean; onClose: () => void; agentStatus: AgentStatus | null; tenantName: string; initials: string }) {
-  const label = agentLabel(agentStatus);
+function Sidebar({ activeView, onNavigate, isOpen, onClose, agentStatus, agentStatusLoading, agentStatusError, tenantName, initials }: { activeView: View; onNavigate: (view: View) => void; isOpen: boolean; onClose: () => void; agentStatus: AgentStatus | null; agentStatusLoading: boolean; agentStatusError: string | null; tenantName: string; initials: string }) {
+  const label = agentLabel(agentStatus, agentStatusLoading, agentStatusError);
   return (
     <aside className={`sidebar ${isOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-row">
-        <div className="brand-mark"><Bot size={18} /></div>
-        <span>vox<span className="brand-accent">ai</span></span>
+        <Wordmark />
         <button className="mobile-close" onClick={onClose} aria-label="Close navigation"><X size={17} /></button>
       </div>
-      <div className="workspace-switcher">
+      <div className="workspace-switcher" aria-label="Current workspace">
         <div className="workspace-avatar">{initials}</div>
         <div><strong>{tenantName}</strong><span>Workspace</span></div>
-        <ChevronDown size={14} />
+        <ChevronDown size={15} aria-hidden="true" />
       </div>
       <div className="nav-label">Workspace</div>
       <nav className="nav-list">
         {navItems.map(({ label, icon: Icon }) => (
-          <button key={label} className={`nav-item ${activeView === label ? 'nav-active' : ''}`} onClick={() => { onNavigate(label); onClose(); }}>
+          <button key={label} className={`nav-item ${activeView === label ? 'nav-active' : ''}`} aria-current={activeView === label ? 'page' : undefined} title={label === 'CRM' ? 'CRM & Leads' : label} onClick={() => { onNavigate(label); onClose(); }}>
             <Icon size={17} strokeWidth={activeView === label ? 2.2 : 1.8} />
-            <span>{label}</span>
-            {label === 'Calls' && <span className="nav-ping" />}
+            <span>{label === 'CRM' ? 'CRM & Leads' : label}</span>
           </button>
         ))}
       </nav>
       <div className="sidebar-spacer" />
       <div className="agent-card">
-        <div className="agent-orbit"><Bot size={22} /><span /></div>
+        <div className="agent-orbit"><AcousticMark size={28} /></div>
         <div className="agent-copy"><strong>AI Agent</strong><span><i className="status-dot" style={{ background: label.color, boxShadow: `0 0 0 3px ${label.color}30` }} /> {label.text}</span></div>
-        <button aria-label="Agent help"><CircleHelp size={15} /></button>
+        <button aria-label="View agent readiness" onClick={() => { onNavigate('Knowledge'); onClose(); }}><ArrowUpRight size={15} /></button>
       </div>
-      <div className="sidebar-footer"><span>VoxAI Cloud</span><span>v0.1</span></div>
+      <div className="sidebar-footer"><span>Voice intelligence, refined.</span></div>
     </aside>
   );
 }
@@ -187,12 +207,11 @@ function Topbar({ onMenu, user, tenantRole, activeView, onSignOut }: { onMenu: (
       <button className="mobile-menu" onClick={onMenu} aria-label="Open navigation"><Menu size={20} /></button>
       <div className="breadcrumbs"><span>Workspace</span><span className="slash">/</span><strong>{activeView}</strong></div>
       <div className="topbar-actions">
-        <div className="search-box"><Search size={15} /><input aria-label="Search" placeholder="Search anything..." /></div>
-        <button className="icon-button notification" aria-label="Notifications"><Bell size={17} /><span /></button>
+        <span className="topbar-caption">Voice Intelligence OS</span>
+
         <div className="profile">
           <div className="profile-avatar">{initials}</div>
           <div className="profile-text"><strong>{displayName}</strong><span>{tenantRole}</span></div>
-          <ChevronDown size={14} />
         </div>
         <button className="quiet-button quiet-small" onClick={onSignOut} aria-label="Sign out" title="Sign out" style={{ marginLeft: 8 }}><LogOut size={14} />Sign out</button>
       </div>
@@ -200,56 +219,82 @@ function Topbar({ onMenu, user, tenantRole, activeView, onSignOut }: { onMenu: (
   );
 }
 
-function Dashboard({ onNavigate, agentStatus, user, tenantName }: { onNavigate: (view: View) => void; agentStatus: AgentStatus | null; user: AuthUser | null; tenantName: string }) {
+function Dashboard({ onNavigate, agentStatus, agentStatusLoading, agentStatusError, onRefresh, user }: { onNavigate: (view: View) => void; agentStatus: AgentStatus | null; agentStatusLoading: boolean; agentStatusError: string | null; onRefresh: () => Promise<void>; user: AuthUser | null }) {
   const [analytics, setAnalytics] = useState<AnalyticsOverview | null>(null);
   const [upcomingMeetings, setUpcomingMeetings] = useState<Meeting[]>([]);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
   const leadCount = agentStatus?.lead_count ?? 0;
   const crmConnected = agentStatus?.crm_connected ?? 0;
-  const knowledgeCount = agentStatus?.knowledge_count ?? 0;
   const setupProgress = useMemo(() => {
-    let p = 0;
-    if (crmConnected > 0 || leadCount > 0) p += 50;
-    if (knowledgeCount > 0) p += 50;
-    return p;
-  }, [crmConnected, leadCount, knowledgeCount]);
-  const label = agentLabel(agentStatus);
+    if (!agentStatus) return 0;
+    const completed = [crmConnected > 0, Boolean(agentStatus.knowledge_ready), Boolean(agentStatus.voice_pipeline_ready), Boolean(agentStatus.agent_active)].filter(Boolean).length;
+    return Math.round((completed / onboardingSteps.length) * 100);
+  }, [agentStatus, crmConnected]);
+  const label = agentLabel(agentStatus, agentStatusLoading, agentStatusError);
   const firstName = user?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'there';
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  useEffect(() => {
-    void Promise.all([analyticsApi.overview(), meetingsApi.list()]).then(([stats, meetings]) => {
+  const now = new Date();
+  const today = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
+  const loadDashboardData = useCallback(async (silent = false) => {
+    if (!silent) setDataLoading(true);
+    setDataError(null);
+    try {
+      const [stats, meetings] = await Promise.all([analyticsApi.overview(), meetingsApi.list()]);
       if (stats.ok) setAnalytics(stats.data);
+      else setDataError(stats.error);
       if (meetings.ok) setUpcomingMeetings(meetings.data.filter((meeting) => meeting.scheduled_at && new Date(meeting.scheduled_at) >= new Date() && meeting.status === 'booked').slice(0, 3));
-    });
+      else setDataError((current) => current ?? meetings.error);
+    } catch (loadError) {
+      setDataError(loadError instanceof Error ? loadError.message : 'Could not load dashboard data.');
+    } finally {
+      if (!silent) setDataLoading(false);
+    }
   }, []);
+  useEffect(() => {
+    void loadDashboardData();
+    const timer = window.setInterval(() => void loadDashboardData(true), 30000);
+    return () => window.clearInterval(timer);
+  }, [loadDashboardData]);
+  async function refreshDashboard() { await Promise.all([onRefresh(), loadDashboardData()]); }
 
   return (
-    <div className="page-content">
-      <div className="page-heading">
-        <div><p className="eyebrow">{today}</p><h1>Good morning, {firstName} <span className="wave">✦</span></h1><p className="page-subtitle">Your workspace is ready when you are. Let&apos;s set up your AI agent.</p></div>
-        <div className="heading-actions"><button className="date-button" disabled><CalendarDays size={15} />All time</button><button className="button button-primary" onClick={() => onNavigate('CRM')}><Plus size={16} />Connect CRM</button></div>
+    <div className="page-content dashboard-page">
+      <div className="page-heading dashboard-welcome">
+        <div className="welcome-copy"><p className="eyebrow">{today}</p><h1>{greeting}, {firstName}</h1><p className="page-subtitle">{agentStatus?.ai_ready ? 'Your AI voice workspace is ready to engage with your leads.' : 'Your voice workspace is taking shape. Continue with the setup steps below.'}</p><AcousticRibbon /></div>
+        <div className="heading-actions"><button className="quiet-button" onClick={() => void refreshDashboard()} disabled={agentStatusLoading || dataLoading}><RefreshCw size={14} />Refresh data</button><button className="button button-primary" onClick={() => onNavigate('Calls')}><Phone size={15} />View calls</button></div>
       </div>
-      <section className="setup-banner">
-        <div className="setup-glow" />
-        <div className="setup-main"><div className="setup-icon"><Sparkles size={20} /></div><div><div className="setup-kicker">Your setup journey</div><h2>Build an AI agent that knows your business.</h2><p>Connect a lead source and add your knowledge. We&apos;ll take it from there.</p></div></div>
-        <div className="setup-progress"><div className="progress-top"><span>Setup progress</span><strong>{setupProgress}%</strong></div><div className="progress-track"><span style={{ width: `${setupProgress}%` }} /></div><button className="text-button" onClick={() => onNavigate('CRM')}>Continue setup <ArrowUpRight size={15} /></button></div>
+      {(agentStatusError || dataError) && <div className="modal-error" role="alert">{agentStatusError ?? dataError} <button className="text-button" onClick={() => void refreshDashboard()}>Retry</button></div>}
+      <section className="agent-observatory" aria-label="Agent readiness overview">
+        <div className="sculpture-stage"><JadeSculpture /></div>
+        <div className="observatory-copy"><p className="eyebrow">Your voice intelligence</p><h2>AI Agent <span className="badge badge-neutral">{label.text}</span></h2><p>Grounded in your knowledge.<br/>Connected to your customer context.</p><div className="observatory-facts"><div><BookOpen size={19}/><span><strong>{agentStatusLoading ? '—' : agentStatusError ? '—' : agentStatus?.knowledge_chunk_count ?? 0}</strong><small>Knowledge chunks</small></span></div><div><Users size={19}/><span><strong>{agentStatusLoading || agentStatusError ? '—' : leadCount}</strong><small>Workspace leads</small></span></div></div></div>
+        <div className="observatory-readiness"><p className="eyebrow">System readiness</p><strong>{agentStatusLoading || agentStatusError ? '—' : setupProgress + '%'}</strong><div className="progress-track"><span style={{width: agentStatusError ? '0%' : setupProgress + '%'}} /></div><p>Setup checks only · no live audio activity</p><button className="text-button" onClick={() => onNavigate('Settings')}>Review readiness <ArrowUpRight size={14}/></button></div>
       </section>
-      <div className="section-heading"><div><h2>At a glance</h2><p>Live workspace signals appear here as you connect your systems.</p></div></div>
       <section className="metrics-grid">
-        <div className="metric-card"><div className="metric-top"><span>Total calls</span><span className="metric-icon indigo"><Phone size={16} /></span></div><strong>{analytics?.calls.total ? analytics.calls.total.toLocaleString() : '—'}</strong><p>{analytics?.calls.total ? `${analytics.calls.answered} answered` : 'No calls yet'}</p></div>
-        <div className="metric-card"><div className="metric-top"><span>Active leads</span><span className="metric-icon cyan"><Users size={16} /></span></div><strong>{leadCount > 0 ? leadCount.toLocaleString() : '—'}</strong><p>{leadCount > 0 ? `${leadCount} lead${leadCount !== 1 ? 's' : ''} imported` : 'Connect your CRM to begin'}</p></div>
-        <div className="metric-card"><div className="metric-top"><span>Meetings booked</span><span className="metric-icon amber"><CalendarDays size={16} /></span></div><strong>{analytics?.meetings.booked ? analytics.meetings.booked.toLocaleString() : '—'}</strong><p>{analytics?.meetings.booked ? `${analytics.meetings.requested} request${analytics.meetings.requested === 1 ? '' : 's'} pending` : 'No meetings scheduled'}</p></div>
-        <div className="metric-card"><div className="metric-top"><span>Agent status</span><span className="metric-icon emerald"><Activity size={16} /></span></div><strong className="status-value"><i className="status-dot" style={{ background: label.color, boxShadow: `0 0 0 3px ${label.color}30` }} />{label.text}</strong><p>{label.text === 'AI Ready' ? 'CRM and knowledge context are ready' : 'Waiting for your setup'}</p></div>
+        <div className="metric-card"><div className="metric-top"><span>Total calls</span><span className="metric-icon indigo"><Phone size={16} /></span></div><strong>{dataLoading ? '…' : analytics ? analytics.calls.total.toLocaleString() : 'Unavailable'}</strong><p>{analytics ? `${analytics.calls.answered} answered` : dataError ? 'Could not load call totals' : dataLoading ? 'Loading saved call data' : 'No calls yet'}</p></div>
+        <div className="metric-card"><div className="metric-top"><span>Total leads</span><span className="metric-icon cyan"><Users size={16} /></span></div><strong>{agentStatusLoading ? '…' : agentStatusError ? 'Unavailable' : leadCount.toLocaleString()}</strong><p>{agentStatusError ? 'Could not load lead totals' : leadCount ? `${leadCount} lead${leadCount !== 1 ? 's' : ''} in this workspace` : 'Connect a CRM or import leads to begin'}</p></div>
+        <div className="metric-card"><div className="metric-top"><span>Meetings booked</span><span className="metric-icon amber"><CalendarDays size={16} /></span></div><strong>{dataLoading ? '…' : analytics ? analytics.meetings.booked.toLocaleString() : 'Unavailable'}</strong><p>{analytics ? `${analytics.meetings.requested} request${analytics.meetings.requested === 1 ? '' : 's'} pending` : dataError ? 'Could not load meeting totals' : dataLoading ? 'Loading saved meeting data' : 'No meetings scheduled'}</p></div>
+        <div className="metric-card"><div className="metric-top"><span>Agent status</span><span className="metric-icon emerald"><Activity size={16} /></span></div><strong className="status-value"><i className="status-dot" style={{ background: label.color, boxShadow: `0 0 0 3px ${label.color}30` }} />{label.text}</strong><p>{agentStatusError ? 'Readiness could not be verified. Retry before enabling automation.' : agentStatus?.ai_ready ? `Voice pipeline ${agentStatus.agent_active ? 'active' : 'ready'} · ${agentStatus.knowledge_chunk_count ?? 0} knowledge chunks` : 'Waiting for connected CRM, processed knowledge, and a ready voice pipeline'}</p></div>
+      </section>
+      <section className="dashboard-grid quick-actions-grid" aria-label="Quick actions">
+        <div className="card quick-actions-card">
+          <div className="card-heading"><div><h3>Quick actions</h3><p>Shortcuts to common workspace tasks.</p></div></div>
+          <button className="quick-action-row" onClick={() => onNavigate('CRM')}><span className="quick-action-icon"><CloudUpload size={17} /></span><span><strong>Import leads</strong><small>From CRM, Sheets or file</small></span><ChevronRight size={16} /></button>
+          <button className="quick-action-row" onClick={() => onNavigate('Knowledge')}><span className="quick-action-icon"><BookOpen size={17} /></span><span><strong>Add knowledge</strong><small>Websites, documents or text</small></span><ChevronRight size={16} /></button>
+          <button className="quick-action-row" onClick={() => onNavigate('Integrations')}><span className="quick-action-icon"><Settings size={17} /></span><span><strong>Configure agent</strong><small>Voice, persona and behavior</small></span><ChevronRight size={16} /></button>
+        </div>
       </section>
       <section className="dashboard-grid">
-        <div className="card chart-card"><div className="card-heading"><div><h3>Call performance</h3><p>Counts from saved call lifecycle records.</p></div><button className="card-menu" aria-label="More call performance options"><MoreHorizontal size={18} /></button></div>{analytics?.calls.total ? <div className="dashboard-call-stats"><div><strong>{analytics.calls.inbound}</strong><span>Inbound</span></div><div><strong>{analytics.calls.outbound}</strong><span>Outbound</span></div><div><strong>{analytics.calls.answered}</strong><span>Answered</span></div><div><strong>{analytics.calls.failed}</strong><span>Failed</span></div></div> : <EmptyState icon={BarChart3} title="No calls yet" description="Call activity will appear after your first recorded conversation." />}</div>
-        <div className="card insight-card"><div className="card-heading"><div><h3>AI readiness</h3><p>A clear path to your first conversation.</p></div><Sparkles size={18} className="heading-spark" /></div><div className="readiness-steps">{onboardingSteps.map((step, index) => { const Icon = step.icon; const isDone = (index === 0 && (crmConnected > 0 || leadCount > 0)) || (index === 1 && knowledgeCount > 0); return <button className={`readiness-step ${isDone ? 'done' : index === 0 ? 'current' : ''}`} key={step.number} onClick={() => onNavigate(index === 0 ? 'CRM' : 'Knowledge')}><span className="step-number">{step.number}</span><span className="step-icon">{isDone ? <CheckCircle2 size={16} /> : <Icon size={16} />}</span><span className="step-copy"><strong>{step.title}</strong><small>{step.description}</small></span>{isDone ? <CheckCircle2 size={15} className="step-check" /> : <ArrowUpRight size={15} />}</button>; })}</div></div>
+        <div className="card chart-card"><div className="card-heading"><div><h3>Call performance</h3><p>Counts from saved call lifecycle records.</p></div></div>{dataLoading ? <div className="inline-loading">Loading call data…</div> : dataError ? <p className="muted-copy">Call totals are unavailable until the API responds.</p> : analytics?.calls.total ? <SummaryBars items={[{label:"Inbound",value:analytics.calls.inbound},{label:"Outbound",value:analytics.calls.outbound},{label:"Answered",value:analytics.calls.answered,gold:true},{label:"Failed",value:analytics.calls.failed}]} /> : <EmptyState icon={BarChart3} title="No calls yet" description="Call activity will appear after your first recorded conversation." />}</div>
+        <div className="card insight-card"><div className="card-heading"><div><h3>AI readiness</h3><p>Readiness comes from backend configuration and workspace records.</p></div><Sparkles size={18} className="heading-spark" /></div><div className="readiness-steps">{onboardingSteps.map((step, index) => { const Icon = step.icon; const isDone = index === 0 ? crmConnected > 0 : index === 1 ? Boolean(agentStatus?.knowledge_ready) : index === 2 ? Boolean(agentStatus?.voice_pipeline_ready) : Boolean(agentStatus?.agent_active); return <button className={`readiness-step ${isDone ? 'done' : index === 0 ? 'current' : ''}`} key={step.number} onClick={() => onNavigate(index === 0 ? 'CRM' : index === 1 ? 'Knowledge' : index === 2 ? 'Integrations' : 'Settings')}><span className="step-number">{step.number}</span><span className="step-icon">{isDone ? <CheckCircle2 size={16} /> : <Icon size={16} />}</span><span className="step-copy"><strong>{step.title}</strong><small>{step.description}</small></span>{isDone ? <CheckCircle2 size={15} className="step-check" /> : <ArrowUpRight size={15} />}</button>; })}</div></div>
       </section>
-      <section className="dashboard-grid lower-grid"><div className="card"><div className="card-heading"><div><h3>Recent activity</h3><p>Latest persisted workspace totals.</p></div><button className="card-menu" aria-label="More recent activity options"><MoreHorizontal size={18} /></button></div>{leadCount > 0 ? <div className="connection-list"><div className="connection-row"><div className="integration-mark" style={{ color: '#10B981', background: '#10B98114' }}>L</div><div className="connection-copy"><strong>{leadCount} lead{leadCount !== 1 ? 's' : ''} in your workspace</strong><span>{analytics?.crm_sync.imported ?? 0} imported through CRM sync</span></div></div></div> : <EmptyState icon={Activity} title="Nothing happening yet" description="Connect your CRM or upload leads to start receiving activity." action="Connect CRM" onAction={() => onNavigate('CRM')} />}</div><div className="card"><div className="card-heading"><div><h3>Upcoming meetings</h3><p>Confirmed meetings only.</p></div><button className="card-menu" aria-label="More upcoming meeting options"><MoreHorizontal size={18} /></button></div>{upcomingMeetings.length ? <div className="connection-list">{upcomingMeetings.map((meeting) => <div className="connection-row" key={meeting.id}><div className="integration-mark" style={{ color: '#D97706', background: '#F59E0B14' }}><CalendarDays size={16} /></div><div className="connection-copy"><strong>{meeting.title}</strong><span>{new Date(meeting.scheduled_at!).toLocaleString()}</span></div></div>)}</div> : <EmptyState icon={CalendarDays} title="No meetings scheduled" description="Confirmed meetings will appear here." action="Explore meetings" onAction={() => onNavigate('Meetings')} />}</div></section>
+      <section className="dashboard-grid lower-grid"><div className="card"><div className="card-heading"><div><h3>Workspace pulse</h3><p>Saved lead and synchronization totals.</p></div></div>{leadCount > 0 ? <div className="connection-list"><div className="connection-row"><div className="data-icon"><Users size={18}/></div><div className="connection-copy"><strong>{leadCount} lead{leadCount !== 1 ? 's' : ''} in your workspace</strong><span>{analytics?.crm_sync.imported ?? 0} imported through CRM sync</span></div></div></div> : <EmptyState icon={Activity} title="Nothing happening yet" description="Connect your CRM or upload leads to start receiving activity." action="Connect CRM" onAction={() => onNavigate('CRM')} />}</div><div className="card"><div className="card-heading"><div><h3>Upcoming meetings</h3><p>Confirmed meetings only.</p></div></div>{dataLoading ? <div className="inline-loading">Loading meetings…</div> : dataError ? <p className="muted-copy">Meeting data is unavailable until the API responds.</p> : upcomingMeetings.length ? <div className="connection-list">{upcomingMeetings.map((meeting) => <div className="connection-row" key={meeting.id}><div className="integration-mark" style={{ color: '#D97706', background: '#F59E0B14' }}><CalendarDays size={16} /></div><div className="connection-copy"><strong>{meeting.title}</strong><span>{new Date(meeting.scheduled_at!).toLocaleString()}</span></div></div>)}</div> : <EmptyState icon={CalendarDays} title="No meetings scheduled" description="Confirmed meetings will appear here." action="Explore meetings" onAction={() => onNavigate('Meetings')} />}</div></section>
     </div>
   );
 }
 
 function ConnectModal({ provider, onClose, onConnected }: { provider: string; onClose: () => void; onConnected: () => void }) {
+  const dialogRef = useDialogFocus(onClose);
   const [baseUrl, setBaseUrl] = useState('');
   const [listPath, setListPath] = useState('/leads');
   const [apiKey, setApiKey] = useState('');
@@ -287,7 +332,7 @@ function ConnectModal({ provider, onClose, onConnected }: { provider: string; on
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header"><div><h2>Connect {provider}</h2><p>{isOAuth ? 'Authorize VoxAI securely with your provider.' : 'Configure the REST endpoint used for lead synchronization.'}</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
         <div className="modal-body">
           {isOAuth ? <div className="modal-note">VoxAI will request provider authorization. Credentials are handled by the backend and are not stored in this browser.</div> : <>
@@ -316,11 +361,12 @@ function ExternalLinkHint() {
 }
 
 function GoogleSheetsConfigModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const dialogRef = useDialogFocus(onClose);
   const [spreadsheetId, setSpreadsheetId] = useState('');
   const [sheets, setSheets] = useState<string[]>([]);
   const [sheetName, setSheetName] = useState('');
   const [headers, setHeaders] = useState<string[]>([]);
-  const [mapping, setMapping] = useState<ColumnMapping>({ name: null, phone: null, email: null, company: null, status: null, notes: null });
+  const [mapping, setMapping] = useState<SheetColumnMapping>({ name: null, phone: null, email: null, company: null, status: null, notes: null, external_id: null, call_status: null, call_outcome: null, call_summary: null, call_timestamp: null, callback_at: null });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -350,6 +396,12 @@ function GoogleSheetsConfigModal({ onClose, onSaved }: { onClose: () => void; on
       company: find(['company', 'company name', 'organization', 'organisation']),
       status: find(['status', 'lead status', 'stage']),
       notes: find(['notes', 'note', 'comments', 'remarks']),
+      external_id: find(['id', 'external id', 'external_id', 'lead id', 'contact id']),
+      call_status: find(['call status', 'call_status']),
+      call_outcome: find(['call outcome', 'call_outcome', 'outcome']),
+      call_summary: find(['call summary', 'call_summary', 'last call summary']),
+      call_timestamp: find(['call timestamp', 'call_timestamp', 'last call at']),
+      callback_at: find(['callback at', 'callback_at', 'callback time']),
     });
   }
 
@@ -374,14 +426,14 @@ function GoogleSheetsConfigModal({ onClose, onSaved }: { onClose: () => void; on
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal modal-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} className="modal modal-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header"><div><h2>Configure Google Sheets</h2><p>Choose a sheet tab and map its header row to lead fields.</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
         <div className="modal-body">
           <label className="field-label">Spreadsheet ID</label>
           <div className="search-box" style={{ width: '100%' }}><input value={spreadsheetId} onChange={(e) => setSpreadsheetId(e.target.value)} placeholder="ID from docs.google.com/spreadsheets/d/..." /></div>
           <button className="quiet-button" style={{ marginTop: 12 }} onClick={loadSheets} disabled={loading}>{loading ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />} Load sheets</button>
           {sheets.length > 0 && <><label className="field-label" style={{ marginTop: 16 }}>Sheet tab</label><select className="field-input" value={sheetName} onChange={(e) => { setSheetName(e.target.value); setHeaders([]); }}><option value="">Choose a tab</option>{sheets.map((sheet) => <option value={sheet} key={sheet}>{sheet}</option>)}</select><button className="quiet-button" style={{ marginTop: 10 }} onClick={detectHeaders} disabled={loading || !sheetName}>Detect headers</button></>}
-          {headers.length > 0 && <div className="mapping-section"><h4>Map columns to lead fields</h4><p>VoxAI reads rows below the detected header row.</p><div className="mapping-grid">{fieldOptions.map((field) => <div className="mapping-row" key={field}><label className={field === 'name' || field === 'phone' ? 'required' : ''}>{field}{field === 'name' || field === 'phone' ? ' *' : ''}</label><select className="field-input" value={mapping[field] ?? ''} onChange={(e) => setMapping({ ...mapping, [field]: e.target.value || null })}><option value="">— Skip —</option>{headers.map((header) => <option key={header} value={header}>{header}</option>)}</select></div>)}</div></div>}
+          {headers.length > 0 && <div className="mapping-section"><h4>Map lead and call write-back columns</h4><p>VoxAI reads rows below the detected header row. Call status, outcome, summary, timestamp, and callback time are written only when mapped.</p><div className="mapping-grid">{sheetFieldOptions.map((field) => <div className="mapping-row" key={field}><label className={field === 'name' || field === 'phone' ? 'required' : ''}>{field.replaceAll('_', ' ')}{field === 'name' || field === 'phone' ? ' *' : ''}</label><select className="field-input" value={mapping[field] ?? ''} onChange={(e) => setMapping({ ...mapping, [field]: e.target.value || null })}><option value="">— Skip —</option>{headers.map((header) => <option key={header} value={header}>{header}</option>)}</select></div>)}</div></div>}
           {error && <div className="modal-error">{error}</div>}
         </div>
         <div className="modal-footer"><button className="quiet-button" onClick={onClose}>Cancel</button><button className="button button-primary" onClick={save} disabled={loading || !headers.length}>{loading ? <><Loader2 size={16} className="spin" />Saving & syncing…</> : <>Save and sync <ArrowRight size={15} /></>}</button></div>
@@ -391,6 +443,7 @@ function GoogleSheetsConfigModal({ onClose, onSaved }: { onClose: () => void; on
 }
 
 function LeadDetailModal({ leadId, onClose, onUpdated }: { leadId: string; onClose: () => void; onUpdated: () => void }) {
+  const dialogRef = useDialogFocus(onClose);
   const [lead, setLead] = useState<Lead | null>(null);
   const [eligibility, setEligibility] = useState<{ eligible: boolean; reason: string; next_action: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -428,7 +481,7 @@ function LeadDetailModal({ leadId, onClose, onUpdated }: { leadId: string; onClo
   const customFields = lead?.custom_fields ?? {};
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal modal-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} className="modal modal-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header"><div><p className="eyebrow">Lead record</p><h2>{lead?.name ?? 'Lead details'}</h2><p>{lead?.company ?? 'Company not provided'}</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
         <div className="modal-body">
           {loading ? <div className="inline-loading"><Loader2 size={18} className="spin" />Loading lead…</div> : error && !lead ? <div className="modal-error">{error}</div> : lead && <>
@@ -451,6 +504,7 @@ function LeadDetailModal({ leadId, onClose, onUpdated }: { leadId: string; onClo
 type ImportStep = 'upload' | 'sheet' | 'preview' | 'mapping' | 'validating' | 'complete' | 'error';
 
 function ExcelImportModal({ provider, onClose, onCompleted }: { provider: string; onClose: () => void; onCompleted: () => void }) {
+  const dialogRef = useDialogFocus(onClose);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<ImportStep>('upload');
   const [file, setFile] = useState<File | null>(null);
@@ -546,7 +600,7 @@ function ExcelImportModal({ provider, onClose, onCompleted }: { provider: string
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal modal-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} className="modal modal-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div><h2>Import leads from {provider}</h2><p>Upload, map columns, and import your leads.</p></div>
           <button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button>
@@ -675,10 +729,12 @@ function CRMView({ onNavigate, onAgentRefresh, oauthProvider }: { onNavigate: (v
   const [connections, setConnections] = useState<CRMConnection[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [importJobs, setImportJobs] = useState<LeadImportJob[]>([]);
+  const [syncJobs, setSyncJobs] = useState<CRMSyncJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [leadsLoading, setLeadsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [leadsError, setLeadsError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [pendingProvider, setPendingProvider] = useState<string | null>(null);
   const [pendingUploadProvider, setPendingUploadProvider] = useState<string | null>(null);
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
@@ -695,24 +751,36 @@ function CRMView({ onNavigate, onAgentRefresh, oauthProvider }: { onNavigate: (v
     return () => window.clearTimeout(timer);
   }, [leadSearch]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    const [connResult, leadResult, jobResult] = await Promise.all([
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setLeadsLoading(true);
+      setLoadError(null);
+      setLeadsError(null);
+      setHistoryError(null);
+    }
+    const [connResult, leadResult, jobResult, syncResult] = await Promise.all([
       crmApi.listConnections(),
       leadApi.list(20, 0, leadQuery || undefined, leadStatus || undefined),
       leadApi.listImportJobs(),
+      crmApi.syncHistory(),
     ]);
-    if (connResult.ok) setConnections(connResult.data);
+    if (connResult.ok) { setConnections(connResult.data); setLoadError(null); }
     else setLoadError(connResult.error);
     if (leadResult.ok) { setLeads(leadResult.data); setLeadsError(null); }
     else setLeadsError(leadResult.error);
     if (jobResult.ok) setImportJobs(jobResult.data);
-    setLoading(false);
-    setLeadsLoading(false);
+    else setHistoryError(jobResult.error);
+    if (syncResult.ok) setSyncJobs(syncResult.data);
+    setHistoryError(!jobResult.ok ? jobResult.error : !syncResult.ok ? syncResult.error : null);
+    if (!silent) { setLoading(false); setLeadsLoading(false); }
   }, [leadQuery, leadStatus]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(true), 30000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   useEffect(() => {
     if (oauthProvider === 'google_sheets') setConfiguringSheets(true);
@@ -721,6 +789,7 @@ function CRMView({ onNavigate, onAgentRefresh, oauthProvider }: { onNavigate: (v
   const connectedProviders = new Set(connections.filter((c) => ['connected', 'synced'].includes(c.status)).map((c) => c.provider));
 
   async function handleDisconnect(provider: string, id: string) {
+    if (!window.confirm('Disconnect this lead source? Existing imported leads will be retained.')) return;
     setDisconnectingId(id);
     const result = await crmApi.disconnect(provider);
     setDisconnectingId(null);
@@ -756,7 +825,7 @@ function CRMView({ onNavigate, onAgentRefresh, oauthProvider }: { onNavigate: (v
 
   return (
     <div className="page-content">
-      <div className="page-heading"><div><p className="eyebrow">Lead source</p><h1>Connect your CRM</h1><p className="page-subtitle">Import your leads once. Keep them synchronized automatically.</p></div><button className="quiet-button" onClick={load}><RefreshCw size={15} className={loading ? 'spin' : ''} />Refresh</button></div>
+      <div className="page-heading"><div><p className="eyebrow">Lead source</p><h1>CRM &amp; Leads</h1><p className="page-subtitle">Connect sources, map columns, sync records, and manage imported leads.</p></div><button className="quiet-button" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? 'spin' : ''} />Refresh</button></div>
       <div className="crm-hero"><div className="crm-orb"><Database size={26} /></div><div><h2>One source of truth for your leads.</h2><p>VoxAI keeps a local, secure mirror of the customer context your agent needs. Your CRM remains the source of truth.</p></div></div>
 
       <div className="section-heading"><div><h2>Choose a provider</h2><p>We&apos;ll validate the connection before importing anything.</p></div></div>
@@ -765,7 +834,7 @@ function CRMView({ onNavigate, onAgentRefresh, oauthProvider }: { onNavigate: (v
           const isConnected = connectedProviders.has(integration.name);
           return (
             <div className="integration-card" key={integration.name}>
-              <div className="integration-mark" style={{ color: integration.color, background: `${integration.color}14` }}>{integration.mark}</div>
+              <ProviderLogo name={integration.name} />
               <div className="integration-copy"><h3>{integration.name}</h3><p>{integration.description}</p></div>
               <button className={`button ${isConnected ? 'button-success' : 'button-outline'}`} onClick={() => handleProviderClick(integration)}>
                 {isConnected ? <><CheckCircle2 size={15} />Connected</> : integration.type === 'upload' ? <>Upload <ArrowUpRight size={15} /></> : <>Connect <ArrowUpRight size={15} /></>}
@@ -776,17 +845,18 @@ function CRMView({ onNavigate, onAgentRefresh, oauthProvider }: { onNavigate: (v
       </div>
 
       {syncResult && <div className="card sync-result-banner"><CheckCircle2 size={18} className="sync-result-icon" /><span>{syncResult}</span></div>}
+      {historyError && <div className="modal-error" role="alert">Import or sync history is unavailable: {historyError}<button className="text-button" onClick={() => void load()}>Retry</button></div>}
 
       <div className="card connected-card">
         <div className="card-heading"><div><h3>Connected sources</h3><p>Validated connections and synchronization status.</p></div><span className="badge badge-neutral">{connectedProviders.size} connected</span></div>
         {loading ? <div className="inline-loading"><Loader2 size={18} className="spin" />Loading connections…</div>
-          : loadError ? <div className="modal-error">{loadError}<button className="text-button" onClick={load}>Retry <RefreshCw size={14} /></button></div>
+          : loadError ? <div className="modal-error">{loadError}<button className="text-button" onClick={() => void load()}>Retry <RefreshCw size={14} /></button></div>
           : connections.length === 0 ? <EmptyState icon={Link2} title="No CRM connected" description="Connect your CRM or upload your leads to get started." action="Add knowledge next" onAction={() => onNavigate('Knowledge')} />
           : <div className="connection-list">{connections.map((connection) => {
             const integration = integrations.find((i) => i.name === connection.provider);
             return (
               <div className="connection-row" key={connection.id}>
-                <div className="integration-mark" style={{ color: integration?.color ?? '#4F46E5', background: `${integration?.color ?? '#4F46E5'}14` }}>{integration?.mark ?? connection.provider[0]}</div>
+                <ProviderLogo name={connection.provider} />
                 <div className="connection-copy"><strong>{connection.provider}</strong><span>{connection.display_name ?? connection.provider}</span></div>
                 <span className={`badge ${statusBadgeClass(connection.status)}`}>{connection.status}</span>
                 {connection.last_error && <span className="connection-error-text" title={connection.last_error}><AlertCircle size={14} /></span>}
@@ -838,6 +908,8 @@ function CRMView({ onNavigate, onAgentRefresh, oauthProvider }: { onNavigate: (v
         </>
       )}
 
+      {syncJobs.length > 0 && <><div className="section-heading"><div><h2>CRM sync history</h2><p>Recent provider sync results from the backend.</p></div></div><div className="card"><div className="connection-list">{syncJobs.slice(0, 10).map((job) => <div className="connection-row" key={job.id}><div className="integration-mark"><RefreshCw size={15} /></div><div className="connection-copy"><strong>{job.job_type} sync</strong><span>{job.finished_at || job.started_at ? new Date(job.finished_at || job.started_at!).toLocaleString() : 'Not recorded'}</span></div><span className={`badge ${job.status === 'succeeded' ? 'badge-emerald' : job.status === 'failed' ? 'badge-rose' : 'badge-amber'}`}>{job.status}</span><div className="connection-sync"><span>{job.records_created} new · {job.records_updated} updated · {job.records_failed} failed</span></div>{job.error && <span className="connection-error-text" title={job.error}><AlertCircle size={14} /></span>}</div>)}</div></div></>}
+
       {pendingProvider && <ConnectModal provider={pendingProvider} onClose={() => setPendingProvider(null)} onConnected={() => { setPendingProvider(null); void load(); void onAgentRefresh(); }} />}
       {pendingUploadProvider && <ExcelImportModal provider={pendingUploadProvider} onClose={() => setPendingUploadProvider(null)} onCompleted={() => { void load(); void onAgentRefresh(); }} />}
       {configuringSheets && <GoogleSheetsConfigModal onClose={() => setConfiguringSheets(false)} onSaved={() => { setConfiguringSheets(false); void load(); void onAgentRefresh(); }} />}
@@ -846,7 +918,7 @@ function CRMView({ onNavigate, onAgentRefresh, oauthProvider }: { onNavigate: (v
   );
 }
 
-function KnowledgeView({ onNavigate, onAgentRefresh, agentStatus }: { onNavigate: (view: View) => void; onAgentRefresh: () => void; agentStatus: AgentStatus | null }) {
+function KnowledgeView({ onNavigate, onAgentRefresh, agentStatus, agentStatusError }: { onNavigate: (view: View) => void; onAgentRefresh: () => Promise<void>; agentStatus: AgentStatus | null; agentStatusError: string | null }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [activeTab, setActiveTab] = useState<'Documents' | 'Website' | 'FAQs' | 'Products'>('Documents');
@@ -856,17 +928,24 @@ function KnowledgeView({ onNavigate, onAgentRefresh, agentStatus }: { onNavigate
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const readyCount = documents.filter((doc) => doc.status === 'processed').length;
   const crmReady = (agentStatus?.crm_connected ?? 0) > 0;
-  const aiReady = readyCount > 0 && crmReady;
+  const aiReady = Boolean(agentStatus?.ai_ready);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
-    const result = await knowledgeApi.list();
-    if (result.ok) setDocuments(result.data); else setError(result.error);
-    setLoading(false);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) { setLoading(true); setError(null); }
+    try {
+      const result = await knowledgeApi.list();
+      if (result.ok) { setDocuments(result.data); setError(null); } else setError(result.error);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load the knowledge base.');
+    } finally { if (!silent) setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!documents.some((doc) => doc.status === 'uploaded' || doc.status === 'processing')) return;
+    const timer = window.setInterval(() => void load(true), 5000);
+    return () => window.clearInterval(timer);
+  }, [documents, load]);
 
   async function addDocument(file: File) {
     if (file.size > 10 * 1024 * 1024) { setError('Knowledge files must be 10 MB or smaller.'); return; }
@@ -875,7 +954,7 @@ function KnowledgeView({ onNavigate, onAgentRefresh, agentStatus }: { onNavigate
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
     setDocuments((items) => [result.data, ...items.filter((item) => item.id !== result.data.id)]);
-    void onAgentRefresh();
+    await Promise.all([load(), onAgentRefresh()]);
   }
 
   async function addTextSource() {
@@ -884,7 +963,7 @@ function KnowledgeView({ onNavigate, onAgentRefresh, agentStatus }: { onNavigate
     const result = await knowledgeApi.addText({ source_type: sourceType, title: title.trim(), content: content.trim() });
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
-    setDocuments((items) => [result.data, ...items]); setTitle(''); setContent(''); void onAgentRefresh();
+    setDocuments((items) => [result.data, ...items]); setTitle(''); setContent(''); await Promise.all([load(), onAgentRefresh()]);
   }
 
   async function addWebsite() {
@@ -892,7 +971,7 @@ function KnowledgeView({ onNavigate, onAgentRefresh, agentStatus }: { onNavigate
     const result = await knowledgeApi.addWebsite(websiteUrl.trim());
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
-    setDocuments((items) => [result.data, ...items]); setWebsiteUrl(''); void onAgentRefresh();
+    setDocuments((items) => [result.data, ...items]); setWebsiteUrl(''); await Promise.all([load(), onAgentRefresh()]);
   }
 
   async function removeDocument(id: string) {
@@ -900,7 +979,7 @@ function KnowledgeView({ onNavigate, onAgentRefresh, agentStatus }: { onNavigate
     const result = await knowledgeApi.remove(id);
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
-    setDocuments((items) => items.filter((item) => item.id !== id)); void onAgentRefresh();
+    setDocuments((items) => items.filter((item) => item.id !== id)); await onAgentRefresh();
   }
 
   function addAction() {
@@ -923,7 +1002,7 @@ function KnowledgeView({ onNavigate, onAgentRefresh, agentStatus }: { onNavigate
           {error && <div className="modal-error" style={{ margin: 14 }}>{error}</div>}
           {loading ? <div className="inline-loading"><Loader2 size={18} className="spin" />Loading knowledge…</div> : documents.length === 0 ? <EmptyState icon={FileText} title="Your knowledge base is empty" description="Add a document, FAQ, website, or product detail to prepare your AI." /> : <div className="knowledge-documents">{documents.map((doc) => <div className="document-row" key={doc.id}><div className="document-icon"><FileText size={17} /></div><div className="document-copy"><strong>{doc.title}</strong><span>{doc.source_type} · {doc.chunk_count} chunks</span>{doc.error && <span className="connection-error-text">{doc.error}</span>}</div><span className={`badge ${doc.status === 'processed' ? 'badge-emerald' : doc.status === 'failed' ? 'badge-rose' : 'badge-amber'}`}>{doc.status}</span><button className="icon-button danger" aria-label={`Delete ${doc.title}`} onClick={() => void removeDocument(doc.id)} disabled={saving}><Trash2 size={15} /></button></div>)}</div>}
         </div>
-        <div className="ai-ready-panel"><div className={`ai-check ${aiReady ? 'ai-check-ready' : ''}`}><Bot size={30} /></div><p className="eyebrow">Agent readiness</p><h2>{aiReady ? 'AI Ready' : 'AI is waiting for context'}</h2><p>{aiReady ? 'Your connected lead source and processed knowledge are available to the agent.' : 'Connect a CRM and add processed knowledge to prepare the built-in voice agent.'}</p><div className="mini-checks"><span className={readyCount > 0 ? 'complete' : ''}><i />Knowledge source</span><span className={crmReady ? 'complete' : ''}><i />CRM connection</span><span><i />Calling policy</span></div>{!crmReady && <button className="button button-primary" onClick={() => onNavigate('CRM')}>Connect CRM <ArrowUpRight size={15} /></button>}</div>
+        <div className="ai-ready-panel"><div className={`ai-check ${aiReady ? 'ai-check-ready' : ''}`}><Bot size={30} /></div><p className="eyebrow">Agent readiness</p><h2>{agentStatusError ? 'Readiness unavailable' : agentStatus?.agent_active ? 'Agent active' : aiReady ? 'AI Ready' : 'AI is waiting for setup'}</h2><p>{agentStatusError ? 'The backend did not confirm readiness. Retry the status check before enabling automatic calls.' : aiReady ? 'Knowledge retrieval, tenant CRM data, Piper voices, and the selected streaming LLM are ready.' : 'Readiness requires a connected CRM source, processed knowledge, loaded voices, and a valid streaming LLM adapter.'}</p><div className="mini-checks"><span className={Boolean(agentStatus?.knowledge_ready) ? 'complete' : ''}><i />Processed knowledge</span><span className={crmReady ? 'complete' : ''}><i />CRM connection</span><span className={Boolean(agentStatus?.tts_ready) ? 'complete' : ''}><i />Piper voices</span><span className={Boolean(agentStatus?.llm_ready) ? 'complete' : ''}><i />LLM adapter</span></div>{!crmReady && !agentStatusError && <button className="button button-primary" onClick={() => onNavigate('CRM')}>Connect CRM <ArrowUpRight size={15} /></button>}</div>
       </div>
     </div>
   );
@@ -936,9 +1015,10 @@ function EmptyModule({ view, icon: Icon, title, description }: { view: string; i
 export default function Home() {
   const [activeView, setActiveView] = useState<View>('Dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [oauthProvider, setOauthProvider] = useState<string | null>(null);
   const [integrationNotice, setIntegrationNotice] = useState<string | null>(null);
-  const { status: agentStatus, refresh: refreshAgent } = useAgentStatus();
+  const { status: agentStatus, loading: agentStatusLoading, error: agentStatusError, refresh: refreshAgent } = useAgentStatus();
   const { user, tenant, loading, signOut } = useAuth();
   const router = useRouter();
 
@@ -963,16 +1043,17 @@ export default function Home() {
   const tenantInitials = tenantName.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'W';
 
   const view = useMemo(() => {
-    if (activeView === 'Dashboard') return <Dashboard onNavigate={setActiveView} agentStatus={agentStatus} user={user} tenantName={tenantName} />;
+    if (activeView === 'Dashboard') return <Dashboard onNavigate={setActiveView} agentStatus={agentStatus} agentStatusLoading={agentStatusLoading} agentStatusError={agentStatusError} onRefresh={refreshAgent} user={user} />;
     if (activeView === 'CRM') return <CRMView onNavigate={setActiveView} onAgentRefresh={refreshAgent} oauthProvider={oauthProvider} />;
-    if (activeView === 'Knowledge') return <KnowledgeView onNavigate={setActiveView} onAgentRefresh={refreshAgent} agentStatus={agentStatus} />;
+    if (activeView === 'Knowledge') return <KnowledgeView onNavigate={setActiveView} onAgentRefresh={refreshAgent} agentStatus={agentStatus} agentStatusError={agentStatusError} />;
     if (activeView === 'Calls') return <CallsModule />;
+    if (activeView === 'Callbacks') return <CallbacksModule canEdit={tenant?.role?.toLowerCase() === 'admin'} />;
     if (activeView === 'Meetings') return <MeetingsModule onNavigate={setActiveView} />;
     if (activeView === 'Analytics') return <AnalyticsModule />;
     if (activeView === 'Integrations') return <IntegrationsModule onNavigate={setActiveView} notice={integrationNotice} />;
-    if (activeView === 'Settings') return <SettingsModule />;
+    if (activeView === 'Settings') return <SettingsModule onAgentRefresh={refreshAgent} agentStatus={agentStatus} agentStatusLoading={agentStatusLoading} agentStatusError={agentStatusError} />;
     return null;
-  }, [activeView, agentStatus, refreshAgent, user, tenantName, oauthProvider, integrationNotice]);
+  }, [activeView, agentStatus, agentStatusLoading, agentStatusError, refreshAgent, user, tenant?.role, oauthProvider, integrationNotice]);
 
   if (loading || !user) {
     return (
@@ -986,9 +1067,9 @@ export default function Home() {
   }
 
   return (
-    <main className="app-shell">
-      <Sidebar activeView={activeView} onNavigate={setActiveView} isOpen={mobileOpen} onClose={() => setMobileOpen(false)} agentStatus={agentStatus} tenantName={tenantName} initials={tenantInitials} />
-      <div className="main-shell"><Topbar onMenu={() => setMobileOpen(true)} user={user} tenantRole={tenant?.role ?? 'MEMBER'} activeView={activeView} onSignOut={() => { void signOut(); router.push('/login'); }} />{view}</div>
+    <main className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''}`}><a className="skip-link" href="#workspace-content">Skip to workspace</a><button className="sidebar-toggle" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><Menu size={16}/></button>
+      <Sidebar activeView={activeView} onNavigate={setActiveView} isOpen={mobileOpen} onClose={() => setMobileOpen(false)} agentStatus={agentStatus} agentStatusLoading={agentStatusLoading} agentStatusError={agentStatusError} tenantName={tenantName} initials={tenantInitials} />
+      <div className="main-shell"><Topbar onMenu={() => setMobileOpen(true)} user={user} tenantRole={tenant?.role ?? 'MEMBER'} activeView={activeView} onSignOut={() => { void signOut(); router.push('/login'); }} /><div id="workspace-content" tabIndex={-1}>{view}</div></div>
       {mobileOpen && <button className="mobile-backdrop show" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}
     </main>
   );

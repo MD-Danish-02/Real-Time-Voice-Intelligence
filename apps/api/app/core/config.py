@@ -4,6 +4,7 @@ variables (see .env.example at the repo root). Nothing here should ever
 contain a real secret - defaults are safe for local development only.
 """
 from functools import lru_cache
+import json
 from typing import List
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +16,10 @@ class Settings(BaseSettings):
     # --- Core ---
     APP_NAME: str = "VoxAI Voice Automation Platform"
     ENV: str = "development"  # development | staging | production
+    APP_ENV: str = ""  # optional deployment environment alias; production takes precedence
+    LOCAL_BYPASS_CALL_LIMITS: bool = False
+    BYPASS_CALLING_HOURS_FOR_TESTING: bool = False
+    BYPASS_ACTIVE_CALL_LOCK_FOR_TESTING: bool = False
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
     FRONTEND_URL: str = "http://localhost:3000"
@@ -67,53 +72,58 @@ class Settings(BaseSettings):
     KNOWLEDGE_EMBEDDING_MODE: str = "local"  # local (hashing, no ML deps) | sentence_transformers
     STT_PROVIDER_MODE: str = "mock"
     LLM_PROVIDER_MODE: str = "mock"
-    TTS_PROVIDER_MODE: str = "mock"
+    TTS_PROVIDER_MODE: str = "piper"
+
+    # Plivo bidirectional stream migration. Keep disabled until callback ingress
+    # and a controlled protocol validation are explicitly enabled.
+    PLIVO_STREAMING_ENABLED: bool = False
+    # Allows only the app-generated, call-bound URL HMAC when local Plivo
+    # development upgrades omit all provider V3 signature headers. Never use
+    # this in staging or production; provider verification remains mandatory.
+    PLIVO_STREAM_ALLOW_INTERNAL_SIGNATURE_IN_DEVELOPMENT: bool = False
+    PLIVO_STREAM_STT_MODE: str = "mock"
+    PLIVO_STREAM_LLM_MODE: str = "mock"
+    # Trusted deployment-configured factories use ``package.module:factory``.
+    # Empty defaults intentionally prevent protocol mocks from being used on live calls.
+    PLIVO_STREAM_STT_ADAPTER: str = ""
+    PLIVO_STREAM_LLM_ADAPTER: str = ""
+    # Explicit opt-in: configured Groq stream adapters send caller audio/text to Groq.
+    PLIVO_STREAM_USE_HOSTED_STT: bool = False
+    PLIVO_STREAM_USE_HOSTED_LLM: bool = False
 
     # --- LLM ---
     GROQ_API_KEY: str = ""
-    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_STT_MODEL: str = "whisper-large-v3"
 
     # --- STT / TTS ---
     FASTER_WHISPER_MODEL: str = "base"
     STT_LANGUAGE: str = "auto"  # auto | hi | en
-    TTS_PROVIDER_NAME: str = "kokoro_onnx"
+    TTS_PROVIDER_NAME: str = "piper"
     TTS_API_KEY: str = ""
     CHATTERBOX_BASE_URL: str = ""
     CHATTERBOX_VOICE_ID: str = "riya"
     CHATTERBOX_DEVICE: str = "cpu"
     INDICF5_BASE_URL: str = ""
-    KOKORO_MODEL_PATH: str = "models/kokoro/kokoro-v1.0.onnx"
-    KOKORO_VOICES_PATH: str = "models/kokoro/voices-v1.0.bin"
-    KOKORO_VOICE_ID: str = "hf_alpha"
-    KOKORO_DEFAULT_LANG: str = "hi"
-    KOKORO_SPEED: float = 1.0
-    # kokoro-onnx create() accepts float speed in the inclusive [0.5, 2.0] range.
-    KOKORO_HINDI_SPEED: float = 1.15
-    KOKORO_ENGLISH_SPEED: float = 1.0
-
-    # --- Asterisk / ARI / RTP ---
-    ARI_BASE_URL: str = "http://asterisk:8088/ari"
-    ARI_USERNAME: str = "voxai"
-    ARI_PASSWORD: str = "CHANGE_ME"
-    ARI_APP_NAME: str = "voxai_voice_app"
-    VOICE_MEDIA_HOST: str = "backend"
-    VOICE_MEDIA_HOST_EXTERNAL: str = ""  # Public IP/hostname for bare-metal Asterisk to reach backend
-    VOICE_RTP_PORT_START: int = 10000
-    VOICE_RTP_PORT_END: int = 10020
+    PIPER_VOICE_DIR: str = "/opt/piper/voices"
+    PIPER_HINDI_VOICE: str = "hi_IN-priyamvada-medium"
+    PIPER_ENGLISH_VOICE: str = "en_GB-aru-medium"
+    PIPER_DEFAULT_LANG: str = "hi"
+    # Deprecated global identity fields are retained for configuration compatibility.
+    # Active Plivo calls resolve identity from VOICE_AGENT_PROFILES_JSON by tenant id.
+    VOICE_AGENT_NAME: str = ""
+    VOICE_AGENT_GENDER: str = "female"  # female | male; used for Hindi agreement
+    VOICE_COMPANY_NAME: str = ""
+    VOICE_AGENT_PROFILES_JSON: str = "{}"
 
     # --- Telephony providers ---
-    EXOTEL_SID: str = ""
-    EXOTEL_API_KEY: str = ""
-    EXOTEL_API_TOKEN: str = ""
-    EXOTEL_SUBDOMAIN: str = "api.exotel.com"
-    EXOTEL_CALLER_ID: str = ""
     PLIVO_AUTH_ID: str = ""
     PLIVO_AUTH_TOKEN: str = ""
+    # Optional main-account override for Ma-V2/Ma-V3. In this project's
+    # single-account setup, PLIVO_AUTH_TOKEN is the main account token when
+    # this override is unset. Configure this explicitly if using subaccounts.
+    PLIVO_MAIN_AUTH_TOKEN: str = ""
     PLIVO_CALLER_ID: str = ""
-    SIP_PUBLIC_HOST: str = ""
-    GENERIC_SIP_HOST: str = ""
-    GENERIC_SIP_USERNAME: str = ""
-    GENERIC_SIP_PASSWORD: str = ""
 
     # --- CRM providers (OAuth app credentials) ---
     HUBSPOT_CLIENT_ID: str = ""
@@ -158,3 +168,46 @@ def get_settings() -> "Settings":
 
 
 settings = get_settings()
+
+
+def voice_profile_for_tenant(tenant_id: object, tenant_name: str | None) -> dict[str, str]:
+    """Resolve a tenant-specific spoken identity without applying another tenant's defaults."""
+    profiles: dict = {}
+    try:
+        parsed = json.loads(settings.VOICE_AGENT_PROFILES_JSON or "{}")
+        if isinstance(parsed, dict):
+            profiles = parsed
+    except (TypeError, ValueError):
+        profiles = {}
+    configured = profiles.get(str(tenant_id), {}) if tenant_id is not None else {}
+    if not isinstance(configured, dict):
+        configured = {}
+
+    def value(key: str, fallback: str, limit: int = 120) -> str:
+        candidate = configured.get(key)
+        if not isinstance(candidate, str):
+            return fallback
+        candidate = candidate.strip()
+        return candidate[:limit] if candidate else fallback
+
+    gender = value("gender", settings.VOICE_AGENT_GENDER or "female", 12).lower()
+    if gender not in {"female", "male"}:
+        gender = "female"
+    company = (tenant_name or "").strip() or "your organization"
+    return {
+        "agent_name": value("agent_name", "VoxAI", 60),
+        "gender": gender,
+        "company_name": company,
+        "spoken_company_name": value("spoken_company_name", company, 120),
+    }
+
+
+_NON_PRODUCTION_ENVIRONMENTS = frozenset({"development", "staging", "test", "testing"})
+
+
+def is_nonproduction_environment() -> bool:
+    """Return true only when every configured environment label is explicitly non-production."""
+    environments = [settings.ENV.strip().lower()]
+    if settings.APP_ENV.strip():
+        environments.append(settings.APP_ENV.strip().lower())
+    return all(environment in _NON_PRODUCTION_ENVIRONMENTS for environment in environments)

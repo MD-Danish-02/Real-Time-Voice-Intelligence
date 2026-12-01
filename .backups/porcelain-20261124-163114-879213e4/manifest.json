@@ -1,0 +1,286 @@
+﻿[
+    {
+        "sha256":  "88DCC92318E4EEC2E2EC67DE7D781FC297474B27198EFBAC816E148F42D90628",
+        "path":  "apps\\web\\app\\globals.css"
+    },
+    {
+        "sha256":  "95F374C8E3220741710BCC6377E9A9C15DFFA8ED0E6FC518AB9BE9F04F9C432D",
+        "path":  "apps\\web\\app\\layout.tsx"
+    },
+    {
+        "sha256":  "F867F23BEFCDFB856EF71314E335DBF08062E85D61E506B1E00971E6CF42B384",
+        "path":  "apps\\web\\app\\page.tsx"
+    },
+    {
+        "sha256":  "D3F61B48A9726F7DF8E3B672E3CFD0046614358C22DEC97353D9B4F20C25D40F",
+        "path":  "apps\\web\\app\\WorkspaceModules.tsx"
+    },
+    {
+        "sha256":  "03037026F345E78FBF1592B00036A26C7C9D12C7EB75A9E74154BF9ED39497E4",
+        "path":  "apps\\web\\app\\forgot-password\\page.tsx"
+    },
+    {
+        "sha256":  "C4C8B10AF64D1587847312FB5B3516A225C725FE61B51AF3F931500ECDBBED74",
+        "path":  "apps\\web\\app\\login\\page.tsx"
+    },
+    {
+        "sha256":  "A0CC241F6F73EEC15789B81F0EBE3C7D100F75CA6ED331D639AE7CF2804F82CE",
+        "path":  "apps\\web\\app\\reset-password\\page.tsx"
+    },
+    {
+        "sha256":  "7CB5A1202E3C599A53B8985ABDE62FDC2A9DCE0208ED805CD0A9DBC9EE9D23D1",
+        "path":  "apps\\web\\app\\reset-password\\reset-password-form.tsx"
+    },
+    {
+        "sha256":  "1A22791405A5CF837EEEBB0010D5BBAE31B498A36F8261E646FB6B5D19EF3532",
+        "path":  "apps\\web\\app\\signup\\page.tsx"
+    },
+    {
+        "sha256":  "B69D6ED468B0C35AC6D3DF5EF797BD49AF022BBE077CEEAC72F35184DA296B58",
+        "path":  "apps\\web\\lib\\api.ts"
+    },
+    {
+        "sha256":  "C3BED5A689A07CEA9D95E7C2035813A4B345407D249B8F447E15A87C96895506",
+        "path":  "apps\\web\\lib\\auth-context.tsx"
+    },
+    {
+        "sha256":  "A352182A574629D945F8B0EF25319E9FD7775262A50FA3BC333B76138ED54CEE",
+        "path":  "apps\\web\\lib\\types.ts"
+    },
+    {
+        "sha256":  "9304A861C8673BEE09E0F12DE31773ABBDE503B02E59DFD74763DDEC2E37CF05",
+        "path":  "apps\\web\\lib\\utils.ts"
+    },
+    {
+        "sha256":  "BA6CA16E63E545CCB8317A0107A0F0909A53FE7AA8DC1F04A719D4E070DD6819",
+        "path":  "apps\\web\\components\\ui\\accordion.tsx"
+    },
+    {
+        "sha256":  "84888A8D76CD850E75DC8D2092303B319FDFB36FA4A769E967CE463E2B90CDB2",
+        "path":  "apps\\web\\components\\ui\\alert-dialog.tsx"
+    },
+    {
+        "sha256":  "343EFA64AAD155F1097C45E58243EE9C0102F23697E817ADF20CD29365035821",
+        "path":  "apps\\web\\components\\ui\\alert.tsx"
+    },
+    {
+        "sha256":  "9C2338FA109B3FBDFC1767C0D1C0F4C396A39895C7F778343F4C4B897843ED66",
+        "path":  "apps\\web\\components\\ui\\aspect-ratio.tsx"
+    },
+    {
+        "sha256":  "DA992EB96F72288D735F4DFABC92857A6437EB5EED2C0C75516D4E4A21C23E3A",
+        "path":  "apps\\web\\components\\ui\\avatar.tsx"
+    },
+    {
+        "sha256":  "354EF7F51C4370250E1FCD878B4E86E80C465EE3A1BFDE2DD66DCAE5D601C6F8",
+        "path":  "apps\\web\\components\\ui\\badge.tsx"
+    },
+    {
+        "sha256":  "6F161990B5A321A024E1F2C9B411A6558384B111FFFF4EF6CA9AEEC8FD1FE534",
+        "path":  "apps\\web\\components\\ui\\breadcrumb.tsx"
+    },
+    {
+        "sha256":  "136949C98D449F127781EA9C99D8F3DD7DD78F41B478C9958187482CF40E2BF7",
+        "path":  "apps\\web\\components\\ui\\button.tsx"
+    },
+    {
+        "sha256":  "1093E85516E04F669E7E20AFEE4230E8FC7BBD251201845AA102190AAB4CE41C",
+        "path":  "apps\\web\\components\\ui\\calendar.tsx"
+    },
+    {
+        "sha256":  "07827F7D9469A14CF358E3C5277BBDA649785D902C645DA25B4018FA925AFA30",
+        "path":  "apps\\web\\components\\ui\\card.tsx"
+    },
+    {
+        "sha256":  "9017E9BCDC69A8F98D24CB273C76890B5CDE375C722C76A3E8EBEDF4C8EE6444",
+        "path":  "apps\\web\\components\\ui\\carousel.tsx"
+    },
+    {
+        "sha256":  "21FCBE0801B08659AF90E7B609C7649E9E6D784E72EDF94CFC90C78038368C0F",
+        "path":  "apps\\web\\components\\ui\\chart.tsx"
+    },
+    {
+        "sha256":  "35FF2274FE90D25D2B85ADFAE48490CFD1BE6B139352F8982E8CF33215E8B2DA",
+        "path":  "apps\\web\\components\\ui\\checkbox.tsx"
+    },
+    {
+        "sha256":  "AEDCD10B62404B39D8D5544C01FEE90AA7B66E7280BB80A215601AD198A1B8FD",
+        "path":  "apps\\web\\components\\ui\\collapsible.tsx"
+    },
+    {
+        "sha256":  "DCE6EAFE749C5B3A27F33D0380F3F6926A4F4413C77E6A157918C059C399CF29",
+        "path":  "apps\\web\\components\\ui\\command.tsx"
+    },
+    {
+        "sha256":  "86914AFB946C5E63E58C1A5529C277E2CE82C34DD381C52F01D17AC0B8A80BC8",
+        "path":  "apps\\web\\components\\ui\\context-menu.tsx"
+    },
+    {
+        "sha256":  "EFB08D2D263D9889F9C4F76F7101B466A90032209DBD82409504A6C76D131993",
+        "path":  "apps\\web\\components\\ui\\dialog.tsx"
+    },
+    {
+        "sha256":  "B15899EA2AB2C6CFA35B76104636739ACB93D3CE8068AB12FE44A0916BC6E582",
+        "path":  "apps\\web\\components\\ui\\drawer.tsx"
+    },
+    {
+        "sha256":  "0B7613AAAFD0A3C73B39EF44248C391BE81CC7A72CAAC7340C3CA5C50A7228B1",
+        "path":  "apps\\web\\components\\ui\\dropdown-menu.tsx"
+    },
+    {
+        "sha256":  "2E96F82F3762021269110F8A8B024C367DCD701994E22AE67F89A9762099E331",
+        "path":  "apps\\web\\components\\ui\\form.tsx"
+    },
+    {
+        "sha256":  "CCC1AF95A56DFA03B77DC0407F3169AAD57B9D8DE42CDCDBDE9894214ACCFD85",
+        "path":  "apps\\web\\components\\ui\\hover-card.tsx"
+    },
+    {
+        "sha256":  "9BA2E6103428DA3A5DCE291A9F8604E305DD7313DB33A9FB9EBB827C0EF8EE8B",
+        "path":  "apps\\web\\components\\ui\\input-otp.tsx"
+    },
+    {
+        "sha256":  "880861B5BA76E84A9D6B94A3E9AF48EC4153485B9F837CA4DBA5940273F3AC67",
+        "path":  "apps\\web\\components\\ui\\input.tsx"
+    },
+    {
+        "sha256":  "11CE429297F25093809138886FF7F6AD71FF73A1CE81274A1D13D93E6FC6B31B",
+        "path":  "apps\\web\\components\\ui\\label.tsx"
+    },
+    {
+        "sha256":  "D705478624F4CE9370EA585C636FA401F6788C7C119A56C9D4BCCBE54A17C27C",
+        "path":  "apps\\web\\components\\ui\\menubar.tsx"
+    },
+    {
+        "sha256":  "3AAAEAA17A258500E5899483ECBA8B030782EAE459D3986AD6D63D26F171C260",
+        "path":  "apps\\web\\components\\ui\\navigation-menu.tsx"
+    },
+    {
+        "sha256":  "CA07862D9BBA2F76BDE6E0CFA108D0FFA11E497725DE676D6B4ED8107A513A66",
+        "path":  "apps\\web\\components\\ui\\pagination.tsx"
+    },
+    {
+        "sha256":  "2CD24FBC2C91C225D496060F2F10D55F884E643F682BFB5C06AA51CBC305C10A",
+        "path":  "apps\\web\\components\\ui\\popover.tsx"
+    },
+    {
+        "sha256":  "9C1EA4565F1C2F82ADDCAB6CC532AA745B79401F1945932556D1CD31E79202AB",
+        "path":  "apps\\web\\components\\ui\\progress.tsx"
+    },
+    {
+        "sha256":  "9C082FFA20D190F8B6D119BA0C5BE44C7545E50DA56251ACDAA1AEB8EEBFA5F5",
+        "path":  "apps\\web\\components\\ui\\radio-group.tsx"
+    },
+    {
+        "sha256":  "940C7535DE09668B16FC9A671100B9F5693B1AF2B7980DA72E27D9FE0531F205",
+        "path":  "apps\\web\\components\\ui\\resizable.tsx"
+    },
+    {
+        "sha256":  "F4EA03F4D64C61AB5C8A2820C41F42FDA19524718F792728E0A84DFD20B4354E",
+        "path":  "apps\\web\\components\\ui\\scroll-area.tsx"
+    },
+    {
+        "sha256":  "8D243886E3A31297DE445F6A91BFACAE41DC50F5F4BB549FD2D68EE7CDDBA617",
+        "path":  "apps\\web\\components\\ui\\select.tsx"
+    },
+    {
+        "sha256":  "BEAA135ABA592EE287A049DB614AF9935C0DF8C349A76CA95F91D503FCA63C9F",
+        "path":  "apps\\web\\components\\ui\\separator.tsx"
+    },
+    {
+        "sha256":  "7C8F938C4986C1C022FBF5E5E73AC76A70DE595A7CEBD80183E0C9B1F0567F5C",
+        "path":  "apps\\web\\components\\ui\\sheet.tsx"
+    },
+    {
+        "sha256":  "43B0AFA75A641B3298DBE332A0A3CC214BB30F8B77D39C020EBC1F176F051321",
+        "path":  "apps\\web\\components\\ui\\skeleton.tsx"
+    },
+    {
+        "sha256":  "00782D16E4AD5D90E061780FDDC4DA735E4DCAD53527A8360095C3C518EAE354",
+        "path":  "apps\\web\\components\\ui\\slider.tsx"
+    },
+    {
+        "sha256":  "DE5A5D9AE404545FCB0F21123530FFCF89D24A47812C70B3CA1376591E28DBDD",
+        "path":  "apps\\web\\components\\ui\\sonner.tsx"
+    },
+    {
+        "sha256":  "BDC148B0770830D4658F8FE921618BCA6C52FC28AB591190B022F1D9653224AC",
+        "path":  "apps\\web\\components\\ui\\switch.tsx"
+    },
+    {
+        "sha256":  "6215A80D50A9F155FFB0917AB23832380AD50BC17BF6B79918D854642F0E1F57",
+        "path":  "apps\\web\\components\\ui\\table.tsx"
+    },
+    {
+        "sha256":  "DAACC53A22E63862F7242FA2892A6EEDABE6ACFBB719A0679CF9D6D683594354",
+        "path":  "apps\\web\\components\\ui\\tabs.tsx"
+    },
+    {
+        "sha256":  "CEBE84A71FDBF04A436D16FC99016164FCC5A594FE7E23AAF41C409B5791698C",
+        "path":  "apps\\web\\components\\ui\\textarea.tsx"
+    },
+    {
+        "sha256":  "88177C1B08789127A549E92991C7D1D91A00C6F1BB8F3D4056D0322DCBE95229",
+        "path":  "apps\\web\\components\\ui\\toast.tsx"
+    },
+    {
+        "sha256":  "245B319BC739B7A4513DFEEC86AC18859DC256711AF5439BE094EF8F5DD94EE4",
+        "path":  "apps\\web\\components\\ui\\toaster.tsx"
+    },
+    {
+        "sha256":  "B6F3A9143BFDA78945247923FBACA551355DF378CC5736D06061E31F8731C50B",
+        "path":  "apps\\web\\components\\ui\\toggle-group.tsx"
+    },
+    {
+        "sha256":  "4D4D244C3251FC12EB9F72A5A0173BD3D0B153F6AE2C32462C9869DF5B9EBD47",
+        "path":  "apps\\web\\components\\ui\\toggle.tsx"
+    },
+    {
+        "sha256":  "86030B2106CBFA126E1E538DADA690A35B4E8F94ABAA20D235B30443BF296DE6",
+        "path":  "apps\\web\\components\\ui\\tooltip.tsx"
+    },
+    {
+        "sha256":  "97646BFF9A9470061EB5F020A9FFF07CABBC3DDA4D7E8A6517FC220E420B04D8",
+        "path":  "apps\\web\\.dockerignore"
+    },
+    {
+        "sha256":  "1589A15E55FBEBC6519C95D91D8F0A090618F20DC78E479858B9C27552484961",
+        "path":  "apps\\web\\.eslintrc.json"
+    },
+    {
+        "sha256":  "12CEFE2AA2AF92C55446ABC2B1A101D48303777AF844155424DB96D80A3C49DD",
+        "path":  "apps\\web\\components.json"
+    },
+    {
+        "sha256":  "1627035DB01C5FF3036287897FACA6B04F5A80AE74B36BD09FC187B2838D8FDA",
+        "path":  "apps\\web\\Dockerfile"
+    },
+    {
+        "sha256":  "85AE5AEE75F011967CF2D25CBC342F62D69314E9D925F7F4AA3456FC2CFFCCA6",
+        "path":  "apps\\web\\next-env.d.ts"
+    },
+    {
+        "sha256":  "BF5136C688F9577FEE7D27AC58A9839A17A4B4A4E1E7168173FE483EEDE3C918",
+        "path":  "apps\\web\\next.config.js"
+    },
+    {
+        "sha256":  "A1B0BCAFC9D74A93189BE7CDF59651997695F837290EED2128CB0A6043535BFB",
+        "path":  "apps\\web\\package-lock.json"
+    },
+    {
+        "sha256":  "9C7B8F46C62ABA1532F3C03EB2E805B70D3E5965C753EE75D912D172DECCC227",
+        "path":  "apps\\web\\package.json"
+    },
+    {
+        "sha256":  "FA650B380ADFABB151A0B352F7135E107E6352345F899060F1C5C231228F94BF",
+        "path":  "apps\\web\\postcss.config.js"
+    },
+    {
+        "sha256":  "E5630E32D61457F2167A93E647F5096D13AD6996C9CCF6FCA6211FE1D058C7A7",
+        "path":  "apps\\web\\tailwind.config.ts"
+    },
+    {
+        "sha256":  "6DB99FB5BC552C04488C0BFFBE2BBA67DD7C75CF244F42E758E3E4A45A8B7D00",
+        "path":  "apps\\web\\tsconfig.json"
+    }
+]

@@ -4,13 +4,12 @@ VoxAI combines the Bolt workspace UI with the FastAPI platform backend:
 
 - `apps/web` — Bolt Next.js application; the established visual system and navigation are retained.
 - `apps/api` — FastAPI, PostgreSQL/pgvector, Redis, Celery, auth/RBAC, CRM, knowledge, calls, meetings, and analytics.
-- `infrastructure/` — Asterisk configuration and monitoring configuration.
-- `docs/architecture-audit.md` — pre-change comparison of the two source projects and the integration map.
-- `docs/backend-reference/` — backend source project documentation, including known implementation gaps.
+- `infrastructure/monitoring/` — optional monitoring configuration.
+- `docs/backend-reference/` — current backend architecture and operational references.
 
 ## Local development
 
-1. Copy `.env.example` to `.env`. Keep the development provider modes as `mock` for a local workspace, and replace the development JWT/encryption secrets before sharing the stack.
+1. Copy `.env.example` to `.env`, set `TAILSCALE_BACKEND_BIND_ADDRESS` to the active Windows Tailscale IPv4, and configure development secrets. Keep provider modes in development defaults; outbound calling fails closed until Plivo streaming is explicitly configured.
 2. Start the services:
 
 ```powershell
@@ -28,11 +27,10 @@ The login page links to a single-use password reset flow. Reset tokens expire af
 ## Optional services
 
 ```powershell
-docker compose --profile telephony up -d --build
 docker compose --profile observability up -d --build
 ```
 
-The telephony profile starts Asterisk with ARI enabled. It does not by itself establish a verified live audio bridge to Pipecat or a PSTN carrier.
+Telephony uses Plivo's bidirectional WebSocket stream directly to the FastAPI backend. No local Asterisk service or RTP port publication is part of the supported call path.
 
 ## Integrations and secrets
 
@@ -44,6 +42,6 @@ The `mock` modes are for local development and automated tests. They are not pro
 
 The workspace now calls FastAPI directly. Auth uses short-lived access tokens held in memory and rotating refresh tokens in an HttpOnly cookie. CRM, lead import/DNC, knowledge, calls, meetings, analytics, integration status, business rules, workspace users, and API key screens use backend APIs and tenant-scoped responses.
 
-The source audit identifies voice readiness as incomplete: ARI lifecycle handling and a Pipecat processor exist, but the Asterisk RTP transport/session glue, inbound DID tenant routing, and a complete barge-in-capable streaming VAD/STT/LLM/TTS path have not been verified end to end. No real inbound/outbound call should be considered operational until those items are implemented, provider credentials and SIP routing are configured, and an actual audio-path test passes. Google Calendar per-tenant OAuth token persistence/refresh now has an implementation, but it has not been live-tested with Google credentials. S3 recording capture and signed URL delivery remain unimplemented. See `docs/architecture-audit.md` for current integration findings; `docs/backend-reference/` preserves the source project's original documentation.
+Outbound call creation is Plivo-only and fails closed unless the Pipecat stream feature is enabled, HTTPS callback origin is valid, and Plivo credentials are configured. The current Pipecat stream uses the configured STT/LLM adapters and the Piper Hindi/English voices. No real call or two-way audio is verified by unit tests. See `docs/plivo-pipecat-migration.md` and `docs/backend-reference/` for the supported path and limits.
 
 No real CRM, telephony, calendar, WhatsApp, or object-storage credentials are included. The normal app does not seed calls, leads, meetings, or analytics.

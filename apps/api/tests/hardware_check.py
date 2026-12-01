@@ -106,7 +106,7 @@ def check_groq():
     repo_root = os.path.dirname(apps_dir)
     env_path = os.path.join(repo_root, ".env")
     groq_key = None
-    groq_model = "llama-3.3-70b-versatile"
+    groq_model = "openai/gpt-oss-120b"
     if os.path.exists(env_path):
         with open(env_path, "r", encoding="utf-8") as f:
             for line in f:

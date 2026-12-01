@@ -1,0 +1,670 @@
+﻿[
+    {
+        "sha256":  "361C547D261564FC8DA3EABFFC1B7EC98C5FB224DCE1932C50314E91DC6A582E",
+        "path":  "apps\\api\\.dockerignore"
+    },
+    {
+        "sha256":  "97FA50DECE2369EAF7BB824A786CF9CC20E6D707130E9A5DAECB3AC9D180527C",
+        "path":  "apps\\api\\alembic.ini"
+    },
+    {
+        "sha256":  "66E08243E296FECA51EE775602F38D91DA39FCE0F749B4DA20DBCD233E71A729",
+        "path":  "apps\\api\\check_plivo.py"
+    },
+    {
+        "sha256":  "008AB21E81DD3FDEF2AF5D8C78DCCD56F54AFD39B08C07DF43EFB72B2C5A6025",
+        "path":  "apps\\api\\Dockerfile"
+    },
+    {
+        "sha256":  "AAA94EF94D3B71C1E81F41E079EED08A5483526460DC445DE741619A3FB7A1FA",
+        "path":  "apps\\api\\pytest.ini"
+    },
+    {
+        "sha256":  "3A68A60CC5DAF815F1175CB385C61307BF7D9967B6D3B749A79CD0493DD8031F",
+        "path":  "apps\\api\\requirements-voice.txt"
+    },
+    {
+        "sha256":  "F20E957165EAF22D346E0B153B514BA36E0DF1F6A5B2FE648715F11657987319",
+        "path":  "apps\\api\\requirements.txt"
+    },
+    {
+        "sha256":  "2912E955D88A649C482E77C17DCB4E5C84EE837C5BD615E93F51B56F90BE9815",
+        "path":  "apps\\api\\seed.py"
+    },
+    {
+        "sha256":  "DA6F3425D41E4CD573BCB6E750363E4AB6D8FC69A4C6E69B6C82B74ED4017AA3",
+        "path":  "apps\\api\\test_voice_audio_regressions.py"
+    },
+    {
+        "sha256":  "729CA2791633B6F73DD638A1F060F4BD39F3807CA15D1F0176A226503D154268",
+        "path":  "apps\\api\\test_voice_quality_unit.py"
+    },
+    {
+        "sha256":  "8D8BE3CACABF6B6156C6D348E89735741CDCF998230C96B4A5873BA6325BE9D5",
+        "path":  "apps\\api\\alembic\\env.py"
+    },
+    {
+        "sha256":  "7515A3005044ACE03FDB57A4A63E5213AA0073818955B4B9F5527B0F656898A7",
+        "path":  "apps\\api\\alembic\\script.py.mako"
+    },
+    {
+        "sha256":  "6A35A4F2AB961C93FF998545091D7FF33DD69EC2892AE0D3E4E600BDD9830336",
+        "path":  "apps\\api\\alembic\\versions\\0001_initial_schema.py"
+    },
+    {
+        "sha256":  "CDFEF349D8B476618714F06E92BC15D6C8518E4981E7A2880BE1C5907166A01F",
+        "path":  "apps\\api\\alembic\\versions\\0002_add_pages_processed_to_crm_sync_jobs.py"
+    },
+    {
+        "sha256":  "1256FF282250C809C15F227DDEAE692273D8F199C366B2110A906E7523DF0924",
+        "path":  "apps\\api\\alembic\\versions\\0003_add_lead_import_jobs_table.py"
+    },
+    {
+        "sha256":  "FC2357DA587B451E1856540BEC08A78915050E40B4747CA6E214242CAF0B2811",
+        "path":  "apps\\api\\alembic\\versions\\0004_manual_do_not_call.py"
+    },
+    {
+        "sha256":  "2404CABC09EDCD0FC1727E17DAE063A898604B32DC33F866E33EDCD2B8F0FD54",
+        "path":  "apps\\api\\alembic\\versions\\0005_lead_custom_fields.py"
+    },
+    {
+        "sha256":  "9A783EB34303B6C06A6691FB5FF720B0AE1E541AD5C9540F1A93B944FC2A997E",
+        "path":  "apps\\api\\alembic\\versions\\0006_integration_credentials.py"
+    },
+    {
+        "sha256":  "3809D1E8F7E575A747985BFE374A2DE03EDC40EEEF903B0105AC9B69C4AC73D2",
+        "path":  "apps\\api\\alembic\\versions\\0007_call_end_reason_text.py"
+    },
+    {
+        "sha256":  "F7B57191DF56215DE1BE9CCAE3E7E495375BABB206C0255A263D4D164F5A19DE",
+        "path":  "apps\\api\\app\\main.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\__init__.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\api\\__init__.py"
+    },
+    {
+        "sha256":  "B75C0D17DC933C512AB783233797747E42A0FBE609CB0FEFDBB41A301756E57B",
+        "path":  "apps\\api\\app\\api\\v1\\analytics.py"
+    },
+    {
+        "sha256":  "737205410C3C5C41CA4E42422EC8BD0F456E7E87DA122FE8B2C893ECE33C0C38",
+        "path":  "apps\\api\\app\\api\\v1\\api_keys.py"
+    },
+    {
+        "sha256":  "5ECF913CE60576DF0EF2F07873BE91B8778B976DBDFF1F9637534300034E3EEE",
+        "path":  "apps\\api\\app\\api\\v1\\audit.py"
+    },
+    {
+        "sha256":  "3E0BA6A4C843CDCEE4A3595C77B2196260A3DFC30A5249326B3EE86F7B134B4F",
+        "path":  "apps\\api\\app\\api\\v1\\auth.py"
+    },
+    {
+        "sha256":  "7FC4F9A46F8866AAFBDEE4B6B3342733A31645626DF5C283703327FEE5532A8A",
+        "path":  "apps\\api\\app\\api\\v1\\callbacks.py"
+    },
+    {
+        "sha256":  "88B787D09728E29789C081202110CFEC5ECF52BDEC3E7B5DC34BAA485612405F",
+        "path":  "apps\\api\\app\\api\\v1\\calls.py"
+    },
+    {
+        "sha256":  "1818C5E6818E8BE983FA3C21D9A2AC8D59ACD4D7B59378C9C195E2194D401135",
+        "path":  "apps\\api\\app\\api\\v1\\crm.py"
+    },
+    {
+        "sha256":  "875C597B99E978A025D09992DA4066A8A6F5639CCE398454831184F70ABAC305",
+        "path":  "apps\\api\\app\\api\\v1\\integrations.py"
+    },
+    {
+        "sha256":  "71B86DE5F3E9031381D4865F852CFB2B130358BA92AF1E4B3285A0AE2AE9972D",
+        "path":  "apps\\api\\app\\api\\v1\\knowledge.py"
+    },
+    {
+        "sha256":  "7F51645A7256A96300006F74A2129C54E07DC23FBB37177222081D14A73141A4",
+        "path":  "apps\\api\\app\\api\\v1\\leads.py"
+    },
+    {
+        "sha256":  "E63DD3E749CA18B259796379D4D160BC03B6593FDE7862B58E8BC12CC5D5CA3B",
+        "path":  "apps\\api\\app\\api\\v1\\leads_import.py"
+    },
+    {
+        "sha256":  "D0B4AA8D860219373B7407E0CEA0F32342249307C6D070DDD34A8494DD7F0048",
+        "path":  "apps\\api\\app\\api\\v1\\meetings.py"
+    },
+    {
+        "sha256":  "9902CBCD1082ABA1264270B43729BB58D1922A1277755CAFFB1B18155F8E02B3",
+        "path":  "apps\\api\\app\\api\\v1\\plivo.py"
+    },
+    {
+        "sha256":  "7F3FFEF86A156EA88543C98B4213CA55D6A5741D6B745FA63AA4A5DC02DD9307",
+        "path":  "apps\\api\\app\\api\\v1\\tenants.py"
+    },
+    {
+        "sha256":  "521E70A8BAF8B68C483693D16B3A8874D6634A3BAFBBF45D77E81076426F60CF",
+        "path":  "apps\\api\\app\\api\\v1\\users.py"
+    },
+    {
+        "sha256":  "6322A8F6DD6183009C0A9525D216AD512F40AB9863A84941439A5578DA29D827",
+        "path":  "apps\\api\\app\\api\\v1\\voice_test.py"
+    },
+    {
+        "sha256":  "0883626AECEF8CDB205015BC62C74F374256C4931B5A49678BF9B87962824871",
+        "path":  "apps\\api\\app\\api\\v1\\webhooks.py"
+    },
+    {
+        "sha256":  "F843FFA0697752D81937948BD2FAA453B1EDB2A05BDD4637CD2E206F4D39A6D4",
+        "path":  "apps\\api\\app\\api\\v1\\ws.py"
+    },
+    {
+        "sha256":  "0AAB91066BFF8B592045DFE34F1B6C8E898EE2C59FB689DFC4490057DCDFC0B9",
+        "path":  "apps\\api\\app\\api\\v1\\__init__.py"
+    },
+    {
+        "sha256":  "72D597FD960ACCB105127CAF1F8CB0A9D1975546B42D80F5E4D3CF335912D6F3",
+        "path":  "apps\\api\\app\\automation\\engine.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\automation\\__init__.py"
+    },
+    {
+        "sha256":  "0E2658D4A373DB72A52D3FDE974B731AD9A95C40439A585A652009790309A3DA",
+        "path":  "apps\\api\\app\\core\\config.py"
+    },
+    {
+        "sha256":  "AFD1751CDBB1BCB3A89FD9B8C247695C0C84B82B46E324884B4E77B873BE6743",
+        "path":  "apps\\api\\app\\core\\crypto.py"
+    },
+    {
+        "sha256":  "873E8D753E5ED3B24CB1B2F107A64103742754BF305923CDF84CEB0F44AA028D",
+        "path":  "apps\\api\\app\\core\\errors.py"
+    },
+    {
+        "sha256":  "582B458487191CE9A099273B3AC5F2CFB5ED9B3537FA0420623C89492BB7F7E4",
+        "path":  "apps\\api\\app\\core\\logging.py"
+    },
+    {
+        "sha256":  "0B5BC0B00FD040804B4FA32F5A68340A7D2C43A87110035FF48C539C1D6F51A5",
+        "path":  "apps\\api\\app\\core\\redis.py"
+    },
+    {
+        "sha256":  "E7DBBD7F8510720F793BEBAAA965F5EF292AF4D02D2394EDBF349FB27922EDBC",
+        "path":  "apps\\api\\app\\core\\security.py"
+    },
+    {
+        "sha256":  "1B24346854638A1C09AB2B2BAB7BF660CB8061DFD0F0884342F0686B7EBD36FE",
+        "path":  "apps\\api\\app\\core\\signing.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\core\\__init__.py"
+    },
+    {
+        "sha256":  "BF4523A40FB5E6DFD79E61A6463C56773710FD6F5A5B4C80ACBF339F4F2298DE",
+        "path":  "apps\\api\\app\\db\\base.py"
+    },
+    {
+        "sha256":  "34AE90E142D6402EA63012680FEBA63AE79D65BE5DA934935595300FF0E37CF3",
+        "path":  "apps\\api\\app\\db\\session.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\db\\__init__.py"
+    },
+    {
+        "sha256":  "095E6FB3EAA1B51953F56153BC835919CE8118AB2C5EC98798B522F4CD291A85",
+        "path":  "apps\\api\\app\\eligibility\\engine.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\eligibility\\__init__.py"
+    },
+    {
+        "sha256":  "4BD5764E0444846E3F2C556C10819FB2AB174E886EBBD337412E8D64E944BA25",
+        "path":  "apps\\api\\app\\events\\bus.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\events\\__init__.py"
+    },
+    {
+        "sha256":  "C497D3F1BFFBD06A05FD064D320B6992F43CE395804CBD8F7BCD0359A354257C",
+        "path":  "apps\\api\\app\\models\\call.py"
+    },
+    {
+        "sha256":  "3EEAF79734DF59C17D5ACDBEDD3CDE7C455D8937D9EABFC3E8D93BC60358A85D",
+        "path":  "apps\\api\\app\\models\\crm.py"
+    },
+    {
+        "sha256":  "C08C19A511EB3C5F91A7C7463AD40BFB4D4E80DB50C7C33001FB5B353742E5ED",
+        "path":  "apps\\api\\app\\models\\enums.py"
+    },
+    {
+        "sha256":  "8C849D8AC0D8BD6918F60F53C800E6ED32EB9D9FE7B05298FF7314F9E9928B09",
+        "path":  "apps\\api\\app\\models\\import_job.py"
+    },
+    {
+        "sha256":  "22155021843890355FC22237FBECA8144E1C91379879380C117B48AEEADB42F2",
+        "path":  "apps\\api\\app\\models\\integration.py"
+    },
+    {
+        "sha256":  "D2E99EA0741355D01662D959BC23E8E1416D4E1BC67495718D61D715F195FD9B",
+        "path":  "apps\\api\\app\\models\\knowledge.py"
+    },
+    {
+        "sha256":  "90858CF3E125CECD6246B1221F52AF9BE3ACF0D092B5936F5AA2FC49C5AE36D1",
+        "path":  "apps\\api\\app\\models\\lead.py"
+    },
+    {
+        "sha256":  "F93196E1DC2FE2AC4D2E12ED15CB8FD1F76E3C06511FDC078F8923E827DD058E",
+        "path":  "apps\\api\\app\\models\\scheduling.py"
+    },
+    {
+        "sha256":  "848084EB445DE148C73881BBFFE524053285532DD2C2833A1940C7493034C985",
+        "path":  "apps\\api\\app\\models\\tenant.py"
+    },
+    {
+        "sha256":  "C802F4DAC9CE5C082BADCE3EFBD3BE047612E366ED13FD6A664BADEA3FF38C5C",
+        "path":  "apps\\api\\app\\models\\user.py"
+    },
+    {
+        "sha256":  "FE5B909E2E2C44DB7E83AB68651078FD3567495A299B578B6149EE9941485707",
+        "path":  "apps\\api\\app\\models\\__init__.py"
+    },
+    {
+        "sha256":  "9316E7A877C2199FF532DDC1832435B2B3D62D1F7D7CE893140A71A1B4502916",
+        "path":  "apps\\api\\app\\providers\\provider_safety.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\providers\\__init__.py"
+    },
+    {
+        "sha256":  "2835C5FE7F2D6A7ADCEA1973A6CD9B70D413906C81A939B31CC2E3CDEF214862",
+        "path":  "apps\\api\\app\\providers\\calendar\\base.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\providers\\calendar\\__init__.py"
+    },
+    {
+        "sha256":  "6F2DEA39FC3D3E8B7C6670DA412D30316DD03D34C97C0A6253B5A1D5E635B6DC",
+        "path":  "apps\\api\\app\\providers\\crm\\base.py"
+    },
+    {
+        "sha256":  "CF8E29F981C346FC6DE1EC5292616CE7967E0A62E593F153D62D7D8ECA909512",
+        "path":  "apps\\api\\app\\providers\\crm\\factory.py"
+    },
+    {
+        "sha256":  "E93516D4F9A763338DA354955C4AC75D4FD77600FECC8ACB7D35D55F9730C260",
+        "path":  "apps\\api\\app\\providers\\crm\\google_sheets.py"
+    },
+    {
+        "sha256":  "DAA40A66747DB18FFF57D190A26FA6CA54BE8AE2352F7D952F8A77A0B3CBB24C",
+        "path":  "apps\\api\\app\\providers\\crm\\hubspot.py"
+    },
+    {
+        "sha256":  "747DEF611BE7AA6E6BB5630344E2820BFBD5A52018B33B2C358206217A347354",
+        "path":  "apps\\api\\app\\providers\\crm\\mock.py"
+    },
+    {
+        "sha256":  "2887CF21ADA0AA163F040D046B17A30FAFE5C6A88BD4F8D7475573234C454D65",
+        "path":  "apps\\api\\app\\providers\\crm\\pipedrive.py"
+    },
+    {
+        "sha256":  "DC37A450EB724A571A5E95BD2249B05006717BD56B2E7DF67FB126013C885F35",
+        "path":  "apps\\api\\app\\providers\\crm\\salesforce.py"
+    },
+    {
+        "sha256":  "EDDA71D6054C5ADB8231FEDEB92FB3A0D66B15226351D0AE70319D7CF18BF0CB",
+        "path":  "apps\\api\\app\\providers\\crm\\zoho.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\providers\\crm\\__init__.py"
+    },
+    {
+        "sha256":  "B448A0C70702E5BDCAEA6D598BF5E59501619DE8320B10CF6B89F4AD16C5C075",
+        "path":  "apps\\api\\app\\providers\\telephony\\base.py"
+    },
+    {
+        "sha256":  "1DBC73855509F62FB35AC1366EB5C92A11EF3FBFB47D7914E4C4B561909B6316",
+        "path":  "apps\\api\\app\\providers\\telephony\\factory.py"
+    },
+    {
+        "sha256":  "2D968BECD38C0C1C2D2FDDA9E0626DAF34ADEFA92EF05535B7A7AAC14CB703F8",
+        "path":  "apps\\api\\app\\providers\\telephony\\plivo.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\providers\\telephony\\__init__.py"
+    },
+    {
+        "sha256":  "012964F33A82E5A0C745297DBB818259D22E715298605AD267E68F4218805C93",
+        "path":  "apps\\api\\app\\providers\\voice\\groq_adapters.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\providers\\voice\\__init__.py"
+    },
+    {
+        "sha256":  "AF1196914B4B76ED793DCB2402DC761D0DF127EB288736F75EFE5EFAD46CDD3D",
+        "path":  "apps\\api\\app\\providers\\voice\\llm\\base.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\providers\\voice\\llm\\__init__.py"
+    },
+    {
+        "sha256":  "BD75B143DABDB29E039F7D01D59904FEF7D3FCFD98BFD6698B23C7B3FC260246",
+        "path":  "apps\\api\\app\\providers\\voice\\stt\\base.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\providers\\voice\\stt\\__init__.py"
+    },
+    {
+        "sha256":  "251CF3F2803197AF4FEBB05B3982F6A15C92203BE78F051AB834E62BE364B80A",
+        "path":  "apps\\api\\app\\providers\\voice\\tts\\base.py"
+    },
+    {
+        "sha256":  "A326956A446101677FA31AF2EE56A9697DAA09B52DF55DF25DD3262164A04BB1",
+        "path":  "apps\\api\\app\\providers\\voice\\tts\\benchmark.py"
+    },
+    {
+        "sha256":  "8C88D9DDDF258EE138111BE48350900C4684F83BD8C53422D81D675E50D87416",
+        "path":  "apps\\api\\app\\providers\\voice\\tts\\chatterbox.py"
+    },
+    {
+        "sha256":  "66CE6D74016D26C561C96CD6E9B9F74B7F0D38E76C9EC2857366AAB1985B9EE3",
+        "path":  "apps\\api\\app\\providers\\voice\\tts\\indic_f5.py"
+    },
+    {
+        "sha256":  "695833CB6CA4B013688D1FFACBC2C7CC910723A7EEA2466F24CE5B56AEB3E4CE",
+        "path":  "apps\\api\\app\\providers\\voice\\tts\\piper.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\providers\\voice\\tts\\__init__.py"
+    },
+    {
+        "sha256":  "690A188B8A2EB9F1810DFDC7E8454226947F6C0052C417E290DF52C86D4DE12F",
+        "path":  "apps\\api\\app\\providers\\whatsapp\\base.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\providers\\whatsapp\\__init__.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\repositories\\__init__.py"
+    },
+    {
+        "sha256":  "9EEB515AECBFCB78E66A4B20191E0FB734E5641BFF97FDD55FCCBC3869775DB2",
+        "path":  "apps\\api\\app\\schemas\\analytics.py"
+    },
+    {
+        "sha256":  "102F7B573B8548D07275CD59F94936A5926820A438B498212E26FCD5A4E2BDA6",
+        "path":  "apps\\api\\app\\schemas\\auth.py"
+    },
+    {
+        "sha256":  "2A26162130652C2077D7E28E06F060FB1188E5CBA06C0CEC2FF372A5D59D8734",
+        "path":  "apps\\api\\app\\schemas\\call.py"
+    },
+    {
+        "sha256":  "7C4F56A6CB80A57FFB4235FBBE3137CDF4A337F393495C17422E22D282BF7731",
+        "path":  "apps\\api\\app\\schemas\\common.py"
+    },
+    {
+        "sha256":  "46EE1E11B4E9CB62E89F6D1B23A6F93961A48258E4F14C08EBDBAC8AA710CB7B",
+        "path":  "apps\\api\\app\\schemas\\crm.py"
+    },
+    {
+        "sha256":  "ACF4C1A4395BF3F1E07CE4DDB09EC07C45EB4A9110B9FD3CA61BF2FF4BAA53BC",
+        "path":  "apps\\api\\app\\schemas\\knowledge.py"
+    },
+    {
+        "sha256":  "3D43FE7B9178128CDEAB6D9E2395597292FCC5DC53381B61F045A15F262043E2",
+        "path":  "apps\\api\\app\\schemas\\lead.py"
+    },
+    {
+        "sha256":  "EC853D1FDCA6D659BA559D03589D61E972548B107B274893E8BDECF06047E9FF",
+        "path":  "apps\\api\\app\\schemas\\meeting.py"
+    },
+    {
+        "sha256":  "63BC6D8F6A1EF641B100348C6F529CFB78D7CB4A62D4BDD9BB4C772A6DAF62EF",
+        "path":  "apps\\api\\app\\schemas\\tenant.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\schemas\\__init__.py"
+    },
+    {
+        "sha256":  "4B186A592087E3E147FC1CB320FCEAE3F554BD310166E90DC9CB0397062ECD67",
+        "path":  "apps\\api\\app\\security\\rate_limit.py"
+    },
+    {
+        "sha256":  "F5302E90A1BE5AD882ED3796D33DE60C79113CAC558FE61E3EFA6CA7312B332F",
+        "path":  "apps\\api\\app\\security\\rbac.py"
+    },
+    {
+        "sha256":  "BA8E13549315EFE7ABB276E8DB65F2B1256BDDE2C42D24667E050A1C17BE69A5",
+        "path":  "apps\\api\\app\\security\\ssrf.py"
+    },
+    {
+        "sha256":  "1092512939D6909261B12A955534EA854A07549CF3D6EB83D65CA7B8762CEDC9",
+        "path":  "apps\\api\\app\\security\\tenant.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\security\\__init__.py"
+    },
+    {
+        "sha256":  "57C6C7C7CEDC984435FF75D2C74E13B5700F1DF82F61F4396C902825DBEED2E5",
+        "path":  "apps\\api\\app\\services\\analytics_service.py"
+    },
+    {
+        "sha256":  "89940C126E37590B1AEE78DFE3930A57B98CAED812C7E7F3CE60A4F47C64F70D",
+        "path":  "apps\\api\\app\\services\\audit_service.py"
+    },
+    {
+        "sha256":  "E3391604688DBE510139009027BBFBC1AC5EE7F39CD86782E58CB6196D120597",
+        "path":  "apps\\api\\app\\services\\auth_service.py"
+    },
+    {
+        "sha256":  "11DD03A794F7AF453688C11B1DD5AD88A0C6B16CA75E0E4969C0B87D47C19A3A",
+        "path":  "apps\\api\\app\\services\\call_service.py"
+    },
+    {
+        "sha256":  "39ABBDB08F3854515E24E065BED26298D543BFE9245BBE43C09D843AC131E221",
+        "path":  "apps\\api\\app\\services\\crm_service.py"
+    },
+    {
+        "sha256":  "DF56BB3641BBEBCB029FE39C59B0DB33B72CEB3250ECF117477B401209B2EBE4",
+        "path":  "apps\\api\\app\\services\\dnc_service.py"
+    },
+    {
+        "sha256":  "C912FB94E73FB5E9420B84A75138CD0E857548A56DAB4D5BB73D318B7E92B724",
+        "path":  "apps\\api\\app\\services\\eligibility_service.py"
+    },
+    {
+        "sha256":  "DD6895415A3FA6DBA48643ECE00829AFF458364A7C838609457855EB31B18C48",
+        "path":  "apps\\api\\app\\services\\email_service.py"
+    },
+    {
+        "sha256":  "227A7CEEA8E1223709E7990F8647FC5D9D2E48CB5CF3A2969D5E2F66E7F2113A",
+        "path":  "apps\\api\\app\\services\\integration_service.py"
+    },
+    {
+        "sha256":  "F81015A684A4D88C9924B44D0B05E32CFD195B58507CBF61A91A857430820BDA",
+        "path":  "apps\\api\\app\\services\\knowledge_service.py"
+    },
+    {
+        "sha256":  "968B808CB719446272247DCF49C1EF0B02CB4A4A956566B7470DF630316CF427",
+        "path":  "apps\\api\\app\\services\\lead_import_service.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\services\\__init__.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\telephony\\__init__.py"
+    },
+    {
+        "sha256":  "4B44914AD31820D6830DA89A56EB6FDE98F42D20ADC1994B401B3C65D4AA3E1F",
+        "path":  "apps\\api\\app\\voice_pipeline\\agent_tools.py"
+    },
+    {
+        "sha256":  "648797EBD29DB1051666FAE7E82058495E7E5583DA1B31341CFB6ADD04F05559",
+        "path":  "apps\\api\\app\\voice_pipeline\\context_engine.py"
+    },
+    {
+        "sha256":  "CD8A6084D99CEA0C5DC061D9A05728716CAE923401BB2C95064ADDF7899D4990",
+        "path":  "apps\\api\\app\\voice_pipeline\\local_test.py"
+    },
+    {
+        "sha256":  "5D1075813EE8FEE0415BFBB50D5DBE6CB4EDDC2D8F5D3DAA7EF494B41971E392",
+        "path":  "apps\\api\\app\\voice_pipeline\\orchestrator.py"
+    },
+    {
+        "sha256":  "E252536C4BE558D81AB305CE59750770559C1C20693A8ABFDA68CEEF53709366",
+        "path":  "apps\\api\\app\\voice_pipeline\\plivo_stream.py"
+    },
+    {
+        "sha256":  "C1FCBEBD33B9FAA5275BF3309418943E428139E3C080BEED730CF855F4210EEB",
+        "path":  "apps\\api\\app\\voice_pipeline\\plivo_stream_security.py"
+    },
+    {
+        "sha256":  "4889D806FCB0637CCE5FE78BF1E29F6D587A9DCC3D0D2E323EB0F851C211C8BD",
+        "path":  "apps\\api\\app\\voice_pipeline\\session.py"
+    },
+    {
+        "sha256":  "223FC2C9F03DD516AE25A03F3680B5A904417AF6FC8FCB5E3FEEF994B39DA2D0",
+        "path":  "apps\\api\\app\\voice_pipeline\\vad.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\voice_pipeline\\__init__.py"
+    },
+    {
+        "sha256":  "A151D90F4153F9A88D7930CF35F07FB594F8F74B30D8306C0C3A2E4E61F58648",
+        "path":  "apps\\api\\app\\workers\\celery_app.py"
+    },
+    {
+        "sha256":  "9C7A9DF728C8FFD0F714692B31FFB8F4B34BCF8BD9D6AF84DA9DC28B5E363CA5",
+        "path":  "apps\\api\\app\\workers\\tasks.py"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "apps\\api\\app\\workers\\__init__.py"
+    },
+    {
+        "sha256":  "410550BCD45DF6DA3870772D4231566B95DC4A2B004AD3F7E8939C9585C5DE16",
+        "path":  "apps\\api\\tests\\conftest.py"
+    },
+    {
+        "sha256":  "DE721D7933240F6A46A4D219ACDFB3212E6D1BF7A334F905DF9D268E50A2DFE4",
+        "path":  "apps\\api\\tests\\hardware_check.py"
+    },
+    {
+        "sha256":  "1C79A8D5A8DDCE0FB3F9D7265A16A8A388E33FA9CC3D92FB9FD1ACA5AB68D849",
+        "path":  "apps\\api\\tests\\run_benchmark_cli.py"
+    },
+    {
+        "sha256":  "062ADAA75F9486EC5E60080F3C24D3B2116D180CACE746D68CEA43AE2398F15D",
+        "path":  "apps\\api\\tests\\test_audit_and_api_keys.py"
+    },
+    {
+        "sha256":  "A662B753FEDB484847DAA2B90FA1CB9D18A3011F695F8699CC8ECE67AFC79F3C",
+        "path":  "apps\\api\\tests\\test_auth_rbac.py"
+    },
+    {
+        "sha256":  "2C5125BB38214BE26F7DD717BCA37A84B329F677E0A886E08C98D3CC5CC5D86F",
+        "path":  "apps\\api\\tests\\test_call_execution_reliability_unit.py"
+    },
+    {
+        "sha256":  "F70A5BCD015473763B42A1749BE448AA7CE41F0227021BFAAA6E88BD11952B09",
+        "path":  "apps\\api\\tests\\test_call_persistence.py"
+    },
+    {
+        "sha256":  "4390482C1C975C70327CD7944FB473B8C89BE41F09D463B0DC515F6EF50D1053",
+        "path":  "apps\\api\\tests\\test_crm_sync.py"
+    },
+    {
+        "sha256":  "18DC58C9C2846F1E2BE2A0F7E79F35E2E8020E20E19F4FF8F5EF0CEC18BB77F4",
+        "path":  "apps\\api\\tests\\test_dnc_and_pagination.py"
+    },
+    {
+        "sha256":  "5B909461D276AFFDB72484A3F43778E205CFCDA6FB54C38A8DB4BAFEFBCA8418",
+        "path":  "apps\\api\\tests\\test_eligibility.py"
+    },
+    {
+        "sha256":  "C07055D802ABA40292DC3464FC5519FB799C01BF50D4C472FB18EE6A53DF4A4D",
+        "path":  "apps\\api\\tests\\test_google_sheets_and_custom_api.py"
+    },
+    {
+        "sha256":  "01E17D743FD998677DA71171BF4DF6335437C9BE1568E60130CFD06D1DDED7EA",
+        "path":  "apps\\api\\tests\\test_groq_adapters.py"
+    },
+    {
+        "sha256":  "E43A6C66C191BDBF0624BC7D722C892287717EA4F53D2DA5547B8F04C4937F4D",
+        "path":  "apps\\api\\tests\\test_isolation_and_calls.py"
+    },
+    {
+        "sha256":  "A6812E03BE444987D28EC4E48A913F4813AAE02CF628992217BCC6082FF22DC6",
+        "path":  "apps\\api\\tests\\test_lead_import.py"
+    },
+    {
+        "sha256":  "B9A546986B3C739DA84A7C48CD0DF889EC98BB088BF96D6B897C9A21BF09A484",
+        "path":  "apps\\api\\tests\\test_outbound_pipeline_routing.py"
+    },
+    {
+        "sha256":  "4E29E4BC509C7C132C05A228121A78D937D2A0B0EF97CE01618867564CB86614",
+        "path":  "apps\\api\\tests\\test_password_reset.py"
+    },
+    {
+        "sha256":  "375D02B21A92A04F621635F90DC598B67BBA6C9649CFE6BBF28ECE7D775994E7",
+        "path":  "apps\\api\\tests\\test_piper_tts.py"
+    },
+    {
+        "sha256":  "4AA1DBF42783428C3CD1726B57D04AB50F8284091C0471148E34AB9F1E65B2B5",
+        "path":  "apps\\api\\tests\\test_plivo.py"
+    },
+    {
+        "sha256":  "34419C4589E95F5F9A93F3A17E5BD263DAF67EF1F67ACDC4C3E9F6746E54A2DB",
+        "path":  "apps\\api\\tests\\test_plivo_stream.py"
+    },
+    {
+        "sha256":  "F1760C109EAE1F1EE7B0114E97A963BE5B8646B3E244EBFCB0D376ABBDD14643",
+        "path":  "apps\\api\\tests\\test_real_stt_transcription.py"
+    },
+    {
+        "sha256":  "1A083B988CFE4197968E9ED60250B3389992492F6630AF87C461873514912C3A",
+        "path":  "apps\\api\\tests\\test_ssrf.py"
+    },
+    {
+        "sha256":  "31F14FA4A239CC292EF98C93249618DB09B46AD1C959B415ABBFC20957607F4A",
+        "path":  "apps\\api\\tests\\test_voice_agent_security.py"
+    },
+    {
+        "sha256":  "853B89389AC02A2F90CC5F3CC007AA7D0E83D34F274144B469E549D08497BDFF",
+        "path":  "apps\\api\\tests\\test_voice_calling_end_to_end.py"
+    },
+    {
+        "sha256":  "FBF15F6875B0D839AE45F4C5315EE552D925D5C3C701EF20A7FEDCD92E95ED02",
+        "path":  "apps\\api\\tests\\test_voice_pipeline_regressions.py"
+    },
+    {
+        "sha256":  "E09CD8BD4A32C59F5045C2E87B8D6C069F8322BD2DBCA9952E9D5671F7D86B20",
+        "path":  "apps\\api\\tests\\test_workers.py"
+    },
+    {
+        "sha256":  "15C4F98B337DD22E40143A41839BDCCA8CF00E51A6F2D0DE0F8973E70CB43C82",
+        "path":  "apps\\api\\tests\\test_workflow_grounding_callbacks.py"
+    }
+]

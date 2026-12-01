@@ -27,17 +27,11 @@ def _safe_name(name: str) -> str:
 
 
 def _extract_text(ext: str, data: bytes) -> str:
-    if ext == ".txt":
-        return data.decode("utf-8", errors="ignore")
-    if ext == ".pdf":
-        from pypdf import PdfReader
-        import io
-        return "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(data)).pages)
-    if ext == ".docx":
-        import io
-        from docx import Document
-        return "\n".join(p.text for p in Document(io.BytesIO(data)).paragraphs)
-    raise AppError("UNSUPPORTED_FILE", "Unsupported file type.", status_code=415)
+    try:
+        text_value, _segments = knowledge_service.extract_uploaded_document(ext, data)
+        return text_value
+    except ValueError as exc:
+        raise AppError("INVALID_DOCUMENT", str(exc), status_code=422) from exc
 
 
 @router.get("", response_model=list[KnowledgeDocumentOut])
@@ -71,13 +65,15 @@ async def upload(file: UploadFile = File(...), ctx: RequestContext = Depends(req
     await db.commit()
     await db.refresh(doc)
     try:
-        text = _extract_text(ext, data)
+        text, segments = knowledge_service.extract_uploaded_document(ext, data)
     except Exception as exc:  # noqa: BLE001
         doc.status, doc.error = "failed", f"Could not parse file: {str(exc)[:300]}"
         await db.commit()
         return doc
     doc.raw_text = text
-    result = await knowledge_service.ingest_document(db, ctx.tenant_id, doc, text)
+    result = await knowledge_service.ingest_document(
+        db, ctx.tenant_id, doc, text, chunk_segments=segments
+    )
     await audit_service.record(db, tenant_id=ctx.tenant_id, actor_user_id=ctx.user_id, action="knowledge.uploaded",
                                resource_type="knowledge_document", resource_id=str(doc.id), metadata={"title": name})
     return result
@@ -86,12 +82,15 @@ async def upload(file: UploadFile = File(...), ctx: RequestContext = Depends(req
 @router.post("/text", response_model=KnowledgeDocumentOut)
 async def add_text(payload: KnowledgeTextCreate, ctx: RequestContext = Depends(require_admin),
                    db: AsyncSession = Depends(get_async_db)):
+    formatted_content = knowledge_service.format_structured_knowledge(
+        payload.source_type, payload.title, payload.content
+    )
     doc = KnowledgeDocument(tenant_id=ctx.tenant_id, source_type=payload.source_type, title=payload.title,
-                            raw_text=payload.content, uploaded_by_user_id=ctx.user_id)
+                            raw_text=formatted_content, uploaded_by_user_id=ctx.user_id)
     db.add(doc)
     await db.commit()
     await db.refresh(doc)
-    return await knowledge_service.ingest_document(db, ctx.tenant_id, doc, payload.content)
+    return await knowledge_service.ingest_document(db, ctx.tenant_id, doc, formatted_content)
 
 
 @router.post("/website", response_model=KnowledgeDocumentOut)

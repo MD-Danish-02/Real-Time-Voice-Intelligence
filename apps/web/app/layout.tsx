@@ -1,4 +1,5 @@
 import './globals.css';
+import './porcelain.css';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import { AuthProvider } from '@/lib/auth-context';
@@ -6,7 +7,7 @@ import { AuthProvider } from '@/lib/auth-context';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'VoxAI — AI voice automation for your team',
+  title: 'VoxAI — Voice Intelligence, Refined',
   description: 'Connect your CRM, add your knowledge, and let your AI voice agent handle the rest.',
 };
 

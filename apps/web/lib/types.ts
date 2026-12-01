@@ -46,6 +46,19 @@ export type SyncSummary = {
   failed: number;
 };
 
+export type CRMSyncJob = {
+  id: string;
+  job_type: string;
+  status: string;
+  records_fetched: number;
+  records_created: number;
+  records_updated: number;
+  records_failed: number;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+};
+
 export type SyncStatus = {
   status: 'idle' | 'syncing' | 'synced' | 'error';
   lastSync: string | null;
@@ -135,6 +148,15 @@ export type ColumnMapping = {
   notes: string | null;
 };
 
+export type SheetColumnMapping = ColumnMapping & {
+  external_id: string | null;
+  call_status: string | null;
+  call_outcome: string | null;
+  call_summary: string | null;
+  call_timestamp: string | null;
+  callback_at: string | null;
+};
+
 export type CRMEvent = {
   id: string;
   provider: string;
@@ -151,7 +173,27 @@ export type AgentStatus = {
   knowledge_count: number;
   knowledge_ready?: boolean;
   ai_ready?: boolean;
+  knowledge_chunk_count?: number;
+  voice_pipeline_ready?: boolean;
+  tts_ready?: boolean;
+  llm_ready?: boolean;
+  agent_active?: boolean;
   auto_call_enabled?: boolean;
+};
+
+export type CallCallback = {
+  id: string;
+  tenant_id: string;
+  lead_id: string;
+  lead_name: string | null;
+  lead_phone: string | null;
+  call_id: string | null;
+  callback_at: string;
+  timezone: string;
+  reason: string | null;
+  status: 'scheduled' | 'due' | 'completed' | 'canceled' | string;
+  created_at: string;
+  updated_at: string;
 };
 
 export type ApiResult<T> =

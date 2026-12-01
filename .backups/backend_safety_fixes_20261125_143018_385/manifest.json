@@ -1,0 +1,46 @@
+﻿{
+    "created_utc":  "2026-11-25T09:00:18.5485361Z",
+    "repository_root":  "C:\\Users\\Aman\\OneDrive - VVNT\\Documents\\ChatGPT\\AI-Final-Voice-Agent",
+    "entries":  [
+                    {
+                        "path":  "apps/api/app/workers/tasks.py",
+                        "original_exists":  true
+                    },
+                    {
+                        "path":  "apps/api/app/workers/celery_app.py",
+                        "original_exists":  true
+                    },
+                    {
+                        "path":  "apps/api/app/services/call_service.py",
+                        "original_exists":  true
+                    },
+                    {
+                        "path":  "apps/api/app/eligibility/engine.py",
+                        "original_exists":  true
+                    },
+                    {
+                        "path":  "apps/api/app/services/eligibility_service.py",
+                        "original_exists":  true
+                    },
+                    {
+                        "path":  "apps/api/app/services/knowledge_service.py",
+                        "original_exists":  true
+                    },
+                    {
+                        "path":  "apps/api/app/providers/voice/groq_adapters.py",
+                        "original_exists":  true
+                    },
+                    {
+                        "path":  "apps/api/app/api/v1/plivo.py",
+                        "original_exists":  true
+                    },
+                    {
+                        "path":  "apps/api/app/providers/crm/google_sheets.py",
+                        "original_exists":  true
+                    },
+                    {
+                        "path":  "apps/api/test_backend_safety_fixes_isolated.py",
+                        "original_exists":  false
+                    }
+                ]
+}

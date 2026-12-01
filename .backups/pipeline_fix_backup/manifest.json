@@ -1,0 +1,47 @@
+﻿[
+    {
+        "path":  "apps/api/app/api/v1/plivo.py",
+        "sha256":  "25A35F80CAD55C5296C8302D59F950FC36EE50BC50CF4B8F66E7F8682CA4690B",
+        "bytes":  35470
+    },
+    {
+        "path":  "apps/api/app/workers/tasks.py",
+        "sha256":  "EDA83242448EED8349A719A1A3486859C88816B5CAB83E935F9D736327B2886D",
+        "bytes":  17095
+    },
+    {
+        "path":  "apps/api/app/voice_pipeline/plivo_stream.py",
+        "sha256":  "EE41F0BF726D4EC73AFA593B985470D4280CDD14662F8B2881F03FD1C6F73EB3",
+        "bytes":  28133
+    },
+    {
+        "path":  "apps/api/app/providers/voice/groq_adapters.py",
+        "sha256":  "5CCF794919F66ACB9425F02A40EF2F621CC52B9EB174D687A5809B5D21611731",
+        "bytes":  14766
+    },
+    {
+        "path":  "apps/api/app/providers/telephony/plivo.py",
+        "sha256":  "B7A87297813DE82BFD8601225F83A0495F4FA0958094059048A1EBA40CABDFC4",
+        "bytes":  6255
+    },
+    {
+        "path":  "apps/api/tests/test_plivo_stream.py",
+        "sha256":  "1AB78F158CE188E2608A4FF54B18D98B9124F93DCAC5237C08E3DD997729DA33",
+        "bytes":  69071
+    },
+    {
+        "path":  "apps/api/tests/test_groq_adapters.py",
+        "sha256":  "3C9551B92DB0CFC86F95E149B77870F69187BD5171C71229703D53F61730226F",
+        "bytes":  14580
+    },
+    {
+        "path":  "apps/api/tests/test_plivo.py",
+        "sha256":  "71432AFDAA6CE5B4A77B14FEFFF21CB9C136AEF58705A3DEA6DC79ADF2C2019D",
+        "bytes":  21792
+    },
+    {
+        "path":  "apps/api/tests/test_call_execution_reliability_unit.py",
+        "sha256":  "BF12FB77EACA2E691F983C9580744E136863967538AB0E49BF01E64FE21F0FAB",
+        "bytes":  15241
+    }
+]

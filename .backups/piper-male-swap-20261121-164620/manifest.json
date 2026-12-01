@@ -1,0 +1,73 @@
+﻿[
+    {
+        "path":  ".env",
+        "size_bytes":  3921,
+        "backup":  "files/.env"
+    },
+    {
+        "path":  ".env.example",
+        "size_bytes":  5550,
+        "backup":  "files/.env.example",
+        "sha256":  "DF8B5A15ACCDF0C6706FF13D69AE8EC47D0042F468B7AFCEAAF6D5EB548579A7"
+    },
+    {
+        "path":  "apps/api/app/core/config.py",
+        "size_bytes":  6907,
+        "backup":  "files/apps/api/app/core/config.py",
+        "sha256":  "8F54BC3CB500B4C26CEF506A7261E3638DE29F38F30C298853793C2DCA55B2FB"
+    },
+    {
+        "path":  "apps/api/Dockerfile",
+        "size_bytes":  1675,
+        "backup":  "files/apps/api/Dockerfile",
+        "sha256":  "2F3C3AC81580E96A99C19534672F2298D562DB9A15B1E44C193EDC0457A00ABE"
+    },
+    {
+        "path":  "apps/api/app/providers/voice/groq_adapters.py",
+        "size_bytes":  24724,
+        "backup":  "files/apps/api/app/providers/voice/groq_adapters.py",
+        "sha256":  "18E2476DAE38695DC32624B6B22AF02454CDB09D4EB3243AE648163C5A99C663"
+    },
+    {
+        "path":  "apps/api/tests/test_piper_tts.py",
+        "size_bytes":  2835,
+        "backup":  "files/apps/api/tests/test_piper_tts.py",
+        "sha256":  "46CA6207037379CFB1F479E7CD3420AFB3191583ED0ED3D0235C49355841223B"
+    },
+    {
+        "path":  "apps/api/test_voice_quality_unit.py",
+        "size_bytes":  10599,
+        "backup":  "files/apps/api/test_voice_quality_unit.py",
+        "sha256":  "FF2AA6AF20EBA151B490328351D3B0208C8C3B1A4C67CA4BCFACB12ABD686024"
+    },
+    {
+        "path":  "apps/api/test_voice_audio_regressions.py",
+        "size_bytes":  10025,
+        "backup":  "files/apps/api/test_voice_audio_regressions.py",
+        "sha256":  "AF731AF7AD8A317263D1E863D32B8319C2A84CA68475ADF0D9E61B428DC73BAF"
+    },
+    {
+        "path":  "apps/api/tests/test_voice_pipeline_regressions.py",
+        "size_bytes":  12268,
+        "backup":  "files/apps/api/tests/test_voice_pipeline_regressions.py",
+        "sha256":  "3CC7365115BB320DEE757FD8B259B335462389DDCB82EB2B4A8BD711CE865DCD"
+    },
+    {
+        "path":  "apps/api/tests/test_plivo_stream.py",
+        "size_bytes":  74177,
+        "backup":  "files/apps/api/tests/test_plivo_stream.py",
+        "sha256":  "5B9AF4B6B8B6490C1AF2E25AA29D501B4633EA38BF16B481DF53BE2AA9836A90"
+    },
+    {
+        "path":  "apps/api/tests/test_groq_adapters.py",
+        "size_bytes":  18130,
+        "backup":  "files/apps/api/tests/test_groq_adapters.py",
+        "sha256":  "A1D97D204571A1DBE024C30B8FB9FFDE02A039900CF7E60BFFCD42A4EE111A79"
+    },
+    {
+        "path":  "apps/api/app/api/v1/plivo.py",
+        "size_bytes":  43409,
+        "backup":  "files/apps/api/app/api/v1/plivo.py",
+        "sha256":  "549358B5AB867A1A9D58086E9FF3135E9E98194240125678628B9F0ED68DBEF4"
+    }
+]

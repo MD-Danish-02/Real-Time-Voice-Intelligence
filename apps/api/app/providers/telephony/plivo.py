@@ -11,7 +11,9 @@ _STATUS_MAP = {
     "completed": "completed", "busy": "busy", "failed": "failed", "no-answer": "no_answer",
 }
 
-MAX_CALL_DURATION_SECONDS = 60
+# Keep the PSTN leg open long enough for a real conversation. Pipecat's
+# 60-second idle warning is observability only; it is not the call duration.
+MAX_CALL_DURATION_SECONDS = 3600
 
 
 class PlivoTelephonyProvider(TelephonyProvider):
@@ -78,7 +80,7 @@ class PlivoTelephonyProvider(TelephonyProvider):
             "hangup_method": "POST",
             "time_limit": MAX_CALL_DURATION_SECONDS,
         }
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(f"{self._base_url()}/Call/", json=payload, auth=self._auth())
             if resp.status_code >= 400:
                 raise TelephonyProviderError(

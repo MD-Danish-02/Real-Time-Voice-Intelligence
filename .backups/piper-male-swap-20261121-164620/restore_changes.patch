@@ -1,0 +1,145 @@
+# Restore only this task's edits to the pre-edit snapshot. No secret .env values are included.
+--- a/.env
++++ b/.env
+@@ -106,2 +106,2 @@
+-PIPER_HINDI_VOICE=hi_IN-rohan-medium
+-PIPER_ENGLISH_VOICE=en_US-joe-medium
++PIPER_HINDI_VOICE=hi_IN-priyamvada-medium
++PIPER_ENGLISH_VOICE=en_US-kristin-medium
+
+--- a/.env.example
++++ b/.env.example
+@@ -73,2 +73,2 @@
+-PIPER_HINDI_VOICE=hi_IN-rohan-medium
+-PIPER_ENGLISH_VOICE=en_US-joe-medium
++PIPER_HINDI_VOICE=hi_IN-priyamvada-medium
++PIPER_ENGLISH_VOICE=en_US-kristin-medium
+
+--- a/apps/api/app/core/config.py
++++ b/apps/api/app/core/config.py
+@@ -108,2 +108,2 @@
+-    PIPER_HINDI_VOICE: str = "hi_IN-rohan-medium"
+-    PIPER_ENGLISH_VOICE: str = "en_US-joe-medium"
++    PIPER_HINDI_VOICE: str = "hi_IN-priyamvada-medium"
++    PIPER_ENGLISH_VOICE: str = "en_US-kristin-medium"
+
+--- a/apps/api/Dockerfile
++++ b/apps/api/Dockerfile
+@@ -15 +15 @@
+-    && for voice in hi_IN-rohan-medium en_US-joe-medium; do \
++    && for voice in hi_IN-priyamvada-medium en_US-kristin-medium; do \
+@@ -17,2 +17,2 @@
+-          hi_IN-rohan-medium) voice_path="hi/hi_IN/rohan/medium" ;; \
+-          en_US-joe-medium) voice_path="en/en_US/joe/medium" ;; \
++          hi_IN-priyamvada-medium) voice_path="hi/hi_IN/priyamvada/medium" ;; \
++          en_US-kristin-medium) voice_path="en/en_US/kristin/medium" ;; \
+
+--- a/apps/api/app/providers/voice/groq_adapters.py
++++ b/apps/api/app/providers/voice/groq_adapters.py
+@@ -259,7 +259,5 @@
+-                "on a real phone call. Mirror the caller's language and script: use everyday spoken Indian "
+-                "Hindi, natural Hinglish, and familiar English terms where they fit; avoid formal, literary, "
+-                "translated-sounding Hindi. If the caller code-switches, do so naturally rather than translating "
+-                "everything into one language. Keep each turn to one thought and usually one or two short "
+-                "sentences. Use natural punctuation for spoken pauses. Do not use lists, stage directions, "
+-                "filler repetition, or address the caller as 'sir'. Decide intent from meaning and conversation "
+-                "context, never from an isolated trigger word or phrase. "
++                "on a real phone call: use everyday spoken Hindi, natural Indian Hinglish and common English "
++                "terms where the caller does; avoid formal, literary or translated-sounding Hindi. Match the "
++                "caller's established language and code-switch naturally. Keep each spoken turn to one or two "
++                "short sentences, answer the actual question, and use ordinary punctuation to create natural "
++                "pauses. Do not use lists, stage directions, filler repetition, or address the caller as 'sir'. "
+@@ -267,6 +265,4 @@
+-                "unclear, ask one short question and do not schedule it yet. Do not guess what a relative day "
+-                "or vague time means; get a clear future local date and time before using schedule_callback. "
+-                "Use schedule_callback only when the caller clearly wants a callback and the time is specific. "
+-                "After a successful callback schedule, confirm it briefly, then use end_call for a natural "
+-                "closing. Otherwise use end_call only when the caller clearly wants to finish; speak the closing "
+-                "before ending. Do not end merely because the caller is silent or pauses. "
++                "unclear, ask one short question and do not schedule it yet. Use schedule_callback only after "
++                "the caller's intent and a specific time are clear. Use end_call only for a clear goodbye/end "
++                "request or after a callback has been successfully scheduled; provide a short spoken closing. "
++                "Do not end merely because the caller is silent or pauses. "
+
+--- a/apps/api/tests/test_piper_tts.py
++++ b/apps/api/tests/test_piper_tts.py
+@@ -26,2 +26,2 @@
+-    monkeypatch.setattr(settings, "PIPER_HINDI_VOICE", "hi_IN-rohan-medium")
+-    monkeypatch.setattr(settings, "PIPER_ENGLISH_VOICE", "en_US-joe-medium")
++    monkeypatch.setattr(settings, "PIPER_HINDI_VOICE", "hi_IN-priyamvada-medium")
++    monkeypatch.setattr(settings, "PIPER_ENGLISH_VOICE", "en_US-kristin-medium")
+@@ -37,2 +37,2 @@
+-        (str(Path(voice_dir) / "hi_IN-rohan-medium.onnx"), False),
+-        (str(Path(voice_dir) / "en_US-joe-medium.onnx"), False),
++        (str(Path(voice_dir) / "hi_IN-priyamvada-medium.onnx"), False),
++        (str(Path(voice_dir) / "en_US-kristin-medium.onnx"), False),
+
+--- a/apps/api/test_voice_quality_unit.py
++++ b/apps/api/test_voice_quality_unit.py
+@@ -16,2 +16,2 @@
+-    assert voice_id_for_language("hi") == "hi_IN-rohan-medium"
+-    assert voice_id_for_language("en") == "en_US-joe-medium"
++    assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
++    assert voice_id_for_language("en") == "en_US-kristin-medium"
+@@ -21,2 +21,2 @@
+-    assert voice_id_for_language("hi") == "hi_IN-rohan-medium"
+-    assert voice_id_for_language("en") == "en_US-joe-medium"
++    assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
++    assert voice_id_for_language("en") == "en_US-kristin-medium"
+
+--- a/apps/api/test_voice_audio_regressions.py
++++ b/apps/api/test_voice_audio_regressions.py
+@@ -94,2 +94,2 @@
+-    assert voice_id_for_language("hi") == "hi_IN-rohan-medium"
+-    assert voice_id_for_language("en") == "en_US-joe-medium"
++    assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
++    assert voice_id_for_language("en") == "en_US-kristin-medium"
+
+--- a/apps/api/tests/test_voice_pipeline_regressions.py
++++ b/apps/api/tests/test_voice_pipeline_regressions.py
+@@ -229,2 +229,2 @@
+-    assert voice_id_for_language("en") == "en_US-joe-medium"
+-    assert voice_id_for_language("hi") == "hi_IN-rohan-medium"
++    assert voice_id_for_language("en") == "en_US-kristin-medium"
++    assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
+
+--- a/apps/api/tests/test_plivo_stream.py
++++ b/apps/api/tests/test_plivo_stream.py
+@@ -396,5 +395,0 @@
+-    from app.providers.voice.tts.piper import voice_id_for_language
+-
+-    assert voice_id_for_language("hi") == "hi_IN-rohan-medium"
+-    assert voice_id_for_language("hinglish") == "hi_IN-rohan-medium"
+-    assert voice_id_for_language("en") == "en_US-joe-medium"
+
+--- a/apps/api/tests/test_groq_adapters.py
++++ b/apps/api/tests/test_groq_adapters.py
+@@ -293,27 +292,0 @@
+-async def test_groq_llm_clarifies_ambiguous_callback_without_phrase_triggered_action():
+-    stream = FakeChatStream(["Bilkul, main baad mein call karungi. Aap kis din aur kis waqt free honge?"])
+-    create = AsyncMock(return_value=stream)
+-    client = SimpleNamespace(
+-        chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+-        close=AsyncMock(),
+-    )
+-    schedule = AsyncMock(return_value={"scheduled": True})
+-    llm = GroqStreamingLLMProcessor(call_id="callback-clarify", client=client)
+-    llm.configure_call_actions(schedule_callback_handler=schedule)
+-    llm._messages.append({"role": "user", "content": "Abhi busy hoon, baad mein baat karna."})
+-    llm.push_frame = AsyncMock()
+-
+-    await llm._stream_response(FrameDirection.DOWNSTREAM)
+-
+-    prompt = create.await_args.kwargs["messages"][0]["content"]
+-    assert "everyday spoken Indian" in prompt
+-    assert "never from an isolated trigger word or phrase" in prompt
+-    assert "Do not guess what a relative day or vague time means" in prompt
+-    assert "one thought and usually one or two short sentences" in prompt
+-    schedule.assert_not_awaited()
+-    frames = [call.args[0] for call in llm.push_frame.await_args_list]
+-    assert frames and all(isinstance(frame, TTSSpeakFrame) for frame in frames)
+-    assert not any(isinstance(frame, PlivoHangupRequestedFrame) for frame in frames)
+-
+-
+-@pytest.mark.asyncio
+

@@ -76,12 +76,12 @@ async def emit(
 
 
 async def retry_pending_lead_created_automations(db: AsyncSession, tenant_id: uuid.UUID) -> None:
-    """Retry durable lead-created work left pending by a failed enqueue or process exit."""
+    """Retry durable lead-created/first-eligible work after a failed enqueue."""
     result = await db.execute(
-        select(AutomationRunLog.id, AutomationRunLog.resource_id)
+        select(AutomationRunLog.id, AutomationRunLog.resource_id, AutomationRunLog.trigger_event)
         .where(
             AutomationRunLog.tenant_id == tenant_id,
-            AutomationRunLog.trigger_event == "lead.created",
+            AutomationRunLog.trigger_event.in_(("lead.created", "lead.updated")),
             AutomationRunLog.resource_type == "lead",
             AutomationRunLog.success.is_(False),
             AutomationRunLog.detail.like("outbox:%"),
@@ -90,7 +90,7 @@ async def retry_pending_lead_created_automations(db: AsyncSession, tenant_id: uu
         .order_by(AutomationRunLog.created_at)
     )
     pending = result.all()
-    for log_id, resource_id in pending:
+    for log_id, resource_id, trigger_event in pending:
         try:
             lead_id = uuid.UUID(resource_id)
         except (TypeError, ValueError):
@@ -98,17 +98,21 @@ async def retry_pending_lead_created_automations(db: AsyncSession, tenant_id: uu
             continue
         await emit(
             db,
-            "lead.created",
+            trigger_event,
             automation_log_id=log_id,
             tenant_id=tenant_id,
             resource_id=lead_id,
             resource_type="lead",
+            reason_hint="crm_update" if trigger_event == "lead.updated" else "new_lead",
         )
 
 
 @on_event("lead.created")
-async def _automation_new_lead_call(db: AsyncSession, *, tenant_id, resource_id, **_) -> None:
-    """New lead -> eligibility -> call queue."""
+@on_event("lead.updated")
+async def _automation_new_lead_call(
+    db: AsyncSession, *, tenant_id, resource_id, reason_hint="new_lead", **_,
+) -> None:
+    """New/first-eligible lead -> eligibility -> call queue."""
     tenant = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one()
     rules = (await db.execute(
         select(TenantBusinessRules).where(TenantBusinessRules.tenant_id == tenant_id)
@@ -118,7 +122,9 @@ async def _automation_new_lead_call(db: AsyncSession, *, tenant_id, resource_id,
         select(LeadCallState).where(LeadCallState.lead_id == lead.id)
     )).scalar_one()
     lead_id_for_log = str(lead.id)
-    queued, reason = await enqueue_call_if_eligible(db, tenant, rules, lead, call_state, reason_hint="new_lead")
+    queued, reason = await enqueue_call_if_eligible(
+        db, tenant, rules, lead, call_state, reason_hint=reason_hint
+    )
     if not queued and reason == "ALREADY_LOCKED":
         # Another attempt may have crashed while holding the short-lived lock.
         # Keep this outbox item retryable instead of acknowledging it as done.

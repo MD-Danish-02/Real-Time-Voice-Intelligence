@@ -12,7 +12,7 @@ import websockets
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-AUDIO_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "artifacts", "kokoro_audio")
+AUDIO_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "artifacts", "piper_audio")
 
 def load_wav(name: str) -> bytes:
     with wave.open(os.path.join(AUDIO_DIR, name), "rb") as wf:

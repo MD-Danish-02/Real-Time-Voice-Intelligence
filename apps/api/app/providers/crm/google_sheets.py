@@ -24,10 +24,12 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from app.core.config import settings
+from app.core.logging import get_logger
 from app.providers.crm.base import CRMAuthResult, CRMProvider, CRMProviderError, NormalizedLead, SyncPage
 from app.security.ssrf import UnsafeOutboundURL, validate_public_url
 
 SHEETS_API_URL = "https://sheets.googleapis.com/v4/spreadsheets"
+logger = get_logger("providers.crm.google_sheets")
 
 
 class GoogleSheetsCRMProvider(CRMProvider):
@@ -35,7 +37,7 @@ class GoogleSheetsCRMProvider(CRMProvider):
     Config (stored on the CRMConnection.field_mapping_json) is expected to
     contain: {"spreadsheet_id": "...", "range": "Leads!A2:F", "columns":
     ["name","phone","email","company","status"]}. Auth is a Google OAuth
-    access token with the spreadsheets.readonly (or full) scope.
+    access token with the full spreadsheets scope for import and write-back.
     """
     provider_name = "google_sheets"
 
@@ -52,7 +54,8 @@ class GoogleSheetsCRMProvider(CRMProvider):
         params = {
             "client_id": settings.GOOGLE_CLIENT_ID, "redirect_uri": settings.GOOGLE_SHEETS_REDIRECT_URI,
             "response_type": "code", "access_type": "offline", "prompt": "consent",
-            "scope": "https://www.googleapis.com/auth/spreadsheets.readonly", "state": state,
+            # Existing Google connections must re-consent after this scope change.
+            "scope": "https://www.googleapis.com/auth/spreadsheets", "state": state,
         }
         return f"{self.AUTH_URL}?{urllib.parse.urlencode(params)}"
 
@@ -112,21 +115,57 @@ class GoogleSheetsCRMProvider(CRMProvider):
     async def disconnect(self, *, access_token: str) -> None:
         return None
 
-    def _row_to_lead(self, row: list[str], columns: list[str], row_index: int) -> NormalizedLead:
+    @staticmethod
+    def _column_index(column: str) -> int:
+        value = 0
+        for char in column.upper():
+            if not char.isalpha():
+                break
+            value = value * 26 + ord(char) - ord("A") + 1
+        return value - 1
+
+    @staticmethod
+    def _column_name(index: int) -> str:
+        value = index + 1
+        chars = ""
+        while value:
+            value, remainder = divmod(value - 1, 26)
+            chars = chr(ord("A") + remainder) + chars
+        return chars
+
+    @classmethod
+    def _range_parts(cls, sheet_range: str) -> tuple[str, int, int]:
+        match = re.fullmatch(r"(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Z]+)\$?(\d+)(?::.*)?", sheet_range.strip(), re.I)
+        if not match:
+            raise CRMProviderError("Google Sheets range must include a tab and starting cell.", retryable=False)
+        title = (match.group(1) or match.group(2)).replace("''", "'")
+        return title, cls._column_index(match.group(3)), int(match.group(4))
+
+    @staticmethod
+    def _stable_provider_id(values: dict[str, str], row_number: int) -> str:
+        external_id = (values.get("external_id") or values.get("id") or "").strip()
+        if external_id:
+            return f"sheet:{external_id}"
+        phone_digits = re.sub(r"\D", "", values.get("phone") or "")
+        if len(phone_digits) >= 8:
+            return f"phone:{phone_digits}"
+        return f"row:{row_number}"
+
+    def _row_to_lead(self, row: list[str], columns: list[str], row_number: int) -> NormalizedLead:
         values = dict(zip(columns, row + [""] * (len(columns) - len(row))))
         custom_fields = {
             key.removeprefix("custom:"): value for key, value in values.items()
             if key.startswith("custom:") and value
         }
         return NormalizedLead(
-            provider_lead_id=f"row-{row_index}",
+            provider_lead_id=self._stable_provider_id(values, row_number),
             name=values.get("name"),
             phone=values.get("phone"),
             email=values.get("email"),
             company=values.get("company"),
             crm_status=values.get("status"),
             crm_updated_at=datetime.now(timezone.utc),
-            raw={**values, "custom_fields": custom_fields},
+            raw={**values, "custom_fields": custom_fields, "_sheet_row_number": row_number},
         )
 
     async def initial_sync(self, *, access_token: str, page_size: int = 100, **kwargs) -> SyncPage:
@@ -137,14 +176,13 @@ class GoogleSheetsCRMProvider(CRMProvider):
         spreadsheet_id: str = "", sheet_range: str = "Leads!A2:F",
         columns: Optional[list[str]] = None,
     ) -> SyncPage:
-        from app.core.logging import get_logger
-        logger = get_logger("providers.crm.google_sheets")
         columns = columns or ["name", "phone", "email", "company", "status"]
         if not spreadsheet_id:
             raise CRMProviderError("spreadsheet_id is required for Google Sheets sync", retryable=False)
         logger.info("google_sheets_fetch_leads", spreadsheet_id=spreadsheet_id, sheet_range=sheet_range,
                     has_cursor=cursor is not None, updated_since=updated_since.isoformat() if updated_since else None)
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        _, _, start_row = self._range_parts(sheet_range)
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
             resp = await client.get(
                 f"{SHEETS_API_URL}/{quote(spreadsheet_id, safe='')}/values/{quote(sheet_range, safe='')}",
                 headers={"Authorization": f"Bearer {access_token}"},
@@ -152,7 +190,7 @@ class GoogleSheetsCRMProvider(CRMProvider):
             if resp.status_code >= 400:
                 raise CRMProviderError(f"Google Sheets fetch failed: {resp.text}", status_code=resp.status_code)
             rows = resp.json().get("values", [])
-            leads = [self._row_to_lead(row, columns, i) for i, row in enumerate(rows)]
+            leads = [self._row_to_lead(row, columns, start_row + i) for i, row in enumerate(rows)]
             logger.info("google_sheets_fetch_leads_complete", rows_fetched=len(rows), leads_normalized=len(leads))
             return SyncPage(leads=leads, next_cursor=None, has_more=False)
 
@@ -177,14 +215,157 @@ class GoogleSheetsCRMProvider(CRMProvider):
     def extract_event_id(self, *, payload: dict) -> str:
         return "n/a"
 
-    async def update_lead(self, *, access_token: str, provider_lead_id: str, fields: dict) -> None:
-        raise CRMProviderError("Google Sheets cell write-back is not supported by this connection.", retryable=False)
+    async def _write_back_fields(
+        self,
+        *,
+        access_token: str,
+        provider_lead_id: str,
+        fields: dict,
+        spreadsheet_id: str,
+        sheet_range: str,
+        columns: list[str],
+        append_fields: Optional[set[str]] = None,
+    ) -> None:
+        if not spreadsheet_id:
+            raise CRMProviderError("spreadsheet_id is required for Google Sheets write-back", retryable=False)
+        page = await self.fetch_leads(
+            access_token=access_token, cursor=None, spreadsheet_id=spreadsheet_id,
+            sheet_range=sheet_range, columns=columns,
+        )
+        matches = [lead for lead in page.leads if lead.provider_lead_id == provider_lead_id]
+        if len(matches) != 1:
+            raise CRMProviderError("Google Sheets lead could not be located by its stable ID/phone key.", retryable=False)
+        target = matches[0]
+        if provider_lead_id.startswith("row:"):
+            logger.warning(
+                "google_sheets_writeback_skipped_unstable_row_identity",
+                provider_lead_id_kind="row_key",
+            )
+            raise CRMProviderError(
+                "Google Sheets write-back requires a stable external ID or phone identity.", retryable=False,
+            )
+        sheet_title, start_column, _ = self._range_parts(sheet_range)
+        escaped_title = sheet_title.replace("'", "''")
+        row_number = int(target.raw["_sheet_row_number"])
+        mapped = []
+        skipped_fields = []
+        for field, value in fields.items():
+            try:
+                offset = columns.index(field)
+            except ValueError:
+                skipped_fields.append(field)
+                continue
+            if value is None:
+                continue
+            if append_fields and field in append_fields:
+                previous = str(target.raw.get(field) or "").strip()
+                value = f"{previous}\n{value}" if previous else value
+            column_name = self._column_name(start_column + offset)
+            mapped.append({
+                "range": f"'{escaped_title}'!{column_name}{row_number}",
+                "values": [[str(value)]],
+            })
+        if skipped_fields:
+            logger.warning(
+                "google_sheets_writeback_fields_unmapped",
+                provider_lead_id_kind="stable_external_or_phone",
+                fields=sorted(skipped_fields),
+            )
+        if not mapped:
+            return
 
-    async def create_note(self, *, access_token: str, provider_lead_id: str, note: str) -> None:
-        raise CRMProviderError("Google Sheets note write-back is not supported.", retryable=False)
+        # Re-read immediately before the write and resolve the stable identity
+        # again. A moved row is updated at its new location; missing/duplicate
+        # identities fail closed instead of overwriting a neighboring lead.
+        refreshed = await self.fetch_leads(
+            access_token=access_token, cursor=None, spreadsheet_id=spreadsheet_id,
+            sheet_range=sheet_range, columns=columns,
+        )
+        refreshed_matches = [lead for lead in refreshed.leads if lead.provider_lead_id == provider_lead_id]
+        if len(refreshed_matches) != 1:
+            logger.warning(
+                "google_sheets_writeback_identity_recheck_failed",
+                provider_lead_id_kind="stable_external_or_phone",
+                match_count=len(refreshed_matches),
+            )
+            raise CRMProviderError(
+                "Google Sheets lead identity changed or became ambiguous before write-back.", retryable=False,
+            )
+        refreshed_target = refreshed_matches[0]
+        row_number = int(refreshed_target.raw["_sheet_row_number"])
+        for item in mapped:
+            item["range"] = re.sub(r"\d+$", str(row_number), item["range"])
+        if append_fields:
+            for field in append_fields.intersection(fields):
+                if value := fields[field]:
+                    previous = str(refreshed_target.raw.get(field) or "").strip()
+                    refreshed_value = f"{previous}\n{value}" if previous else str(value)
+                    offset = columns.index(field)
+                    column_name = self._column_name(start_column + offset)
+                    cell_range = f"'{escaped_title}'!{column_name}{row_number}"
+                    for item in mapped:
+                        if item["range"] == cell_range:
+                            item["values"] = [[refreshed_value]]
+                            break
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
+            response = await client.post(
+                f"{SHEETS_API_URL}/{quote(spreadsheet_id, safe='')}/values:batchUpdate",
+                json={"valueInputOption": "USER_ENTERED", "data": mapped},
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if response.status_code >= 400:
+                raise CRMProviderError("Google Sheets write-back failed.", status_code=response.status_code)
 
-    async def create_activity(self, *, access_token: str, provider_lead_id: str, activity: dict) -> None:
-        raise CRMProviderError("Google Sheets activity write-back is not supported.", retryable=False)
+    async def update_lead(
+        self, *, access_token: str, provider_lead_id: str, fields: dict,
+        spreadsheet_id: str = "", sheet_range: str = "Leads!A2:ZZ", columns: Optional[list[str]] = None,
+    ) -> None:
+        await self._write_back_fields(
+            access_token=access_token, provider_lead_id=provider_lead_id, fields=fields,
+            spreadsheet_id=spreadsheet_id, sheet_range=sheet_range, columns=columns or [],
+        )
+
+    async def create_note(
+        self, *, access_token: str, provider_lead_id: str, note: str,
+        spreadsheet_id: str = "", sheet_range: str = "Leads!A2:ZZ", columns: Optional[list[str]] = None,
+    ) -> None:
+        logical_columns = columns or []
+        if "notes" not in logical_columns:
+            logger.warning(
+                "google_sheets_writeback_notes_unmapped",
+                provider_lead_id_kind="stable_external_or_phone",
+                field="notes",
+            )
+            return
+        if not note.strip():
+            return
+        await self._write_back_fields(
+            access_token=access_token, provider_lead_id=provider_lead_id,
+            fields={"notes": note}, spreadsheet_id=spreadsheet_id,
+            sheet_range=sheet_range, columns=logical_columns, append_fields={"notes"},
+        )
+
+    async def create_activity(
+        self, *, access_token: str, provider_lead_id: str, activity: dict,
+        spreadsheet_id: str = "", sheet_range: str = "Leads!A2:ZZ", columns: Optional[list[str]] = None,
+    ) -> None:
+        logical_columns = columns or []
+        allowed = {"call_status", "call_outcome", "call_summary", "call_timestamp", "callback_at"}
+        skipped_fields = sorted(
+            key for key, value in activity.items()
+            if value is not None and key in allowed and key not in logical_columns
+        )
+        if skipped_fields:
+            logger.warning(
+                "google_sheets_writeback_activity_fields_skipped",
+                provider_lead_id_kind="stable_external_or_phone",
+                fields=skipped_fields,
+            )
+        fields = {key: value for key, value in activity.items() if key in allowed and key in logical_columns}
+        await self._write_back_fields(
+            access_token=access_token, provider_lead_id=provider_lead_id, fields=fields,
+            spreadsheet_id=spreadsheet_id, sheet_range=sheet_range, columns=logical_columns,
+        )
 
     async def fetch_activities(self, *, access_token: str, provider_lead_id: str) -> list[dict]:
         return []

@@ -8,7 +8,7 @@ Optimized for:
 - Indian English
 - Natural pauses and conversational prosody
 - Low time-to-first-audio (TTFA) streaming
-- Conversion to 16kHz 16-bit mono PCM (slin16) for Asterisk/Pipecat telephony
+- Conversion to 16kHz 16-bit mono PCM for the local browser voice-test path
 """
 import asyncio
 import io
@@ -27,7 +27,7 @@ from app.providers.provider_safety import require_mock_provider
 
 logger = get_logger("voice.tts.chatterbox")
 
-# Telephony standard sample rate for ARI slin16
+# Local voice-test PCM sample rate
 TELEPHONY_SAMPLE_RATE = 16000
 
 
@@ -117,7 +117,7 @@ def split_into_clauses(text: str, language: str = "hi") -> list[str]:
 
 def convert_to_pcm16_mono(raw_audio: bytes, input_sample_rate: int = 16000) -> bytes:
     """
-    Ensures audio is 16kHz, 16-bit mono signed PCM (slin16) for Asterisk/Pipecat.
+    Ensures audio is 16kHz, 16-bit mono signed PCM for local voice tests.
     Handles WAV header stripping, down/up-sampling if necessary.
     """
     if len(raw_audio) >= 44 and raw_audio[:4] == b"RIFF" and raw_audio[8:12] == b"WAVE":

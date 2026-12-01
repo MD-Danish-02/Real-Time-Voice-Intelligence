@@ -14,7 +14,8 @@ async def test_google_sheets_authorization_url_is_real_google_oauth_when_configu
     assert r.status_code == 200 and r.json()["connected"] is False
     url = r.json()["authorization_url"]
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth") and "test-client-id" in url
-    assert "spreadsheets.readonly" in url
+    from urllib.parse import parse_qs, urlsplit
+    assert parse_qs(urlsplit(url).query)["scope"] == ["https://www.googleapis.com/auth/spreadsheets"]
 
 
 async def test_custom_api_sync_uses_saved_config(client, tenant_a, monkeypatch):

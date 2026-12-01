@@ -1,0 +1,47 @@
+﻿[
+    {
+        "relativePath":  ".env.example",
+        "existedBefore":  true,
+        "backupPath":  "originals\\.env.example"
+    },
+    {
+        "relativePath":  "apps/api/app/core/config.py",
+        "existedBefore":  true,
+        "backupPath":  "originals\\apps\\api\\app\\core\\config.py"
+    },
+    {
+        "relativePath":  "apps/api/app/services/knowledge_service.py",
+        "existedBefore":  true,
+        "backupPath":  "originals\\apps\\api\\app\\services\\knowledge_service.py"
+    },
+    {
+        "relativePath":  "apps/api/app/providers/voice/groq_adapters.py",
+        "existedBefore":  true,
+        "backupPath":  "originals\\apps\\api\\app\\providers\\voice\\groq_adapters.py"
+    },
+    {
+        "relativePath":  "apps/api/app/voice_pipeline/plivo_stream.py",
+        "existedBefore":  true,
+        "backupPath":  "originals\\apps\\api\\app\\voice_pipeline\\plivo_stream.py"
+    },
+    {
+        "relativePath":  "apps/api/app/api/v1/plivo.py",
+        "existedBefore":  true,
+        "backupPath":  "originals\\apps\\api\\app\\api\\v1\\plivo.py"
+    },
+    {
+        "relativePath":  "apps/api/tests/test_groq_adapters.py",
+        "existedBefore":  true,
+        "backupPath":  "originals\\apps\\api\\tests\\test_groq_adapters.py"
+    },
+    {
+        "relativePath":  "apps/api/tests/test_plivo_stream.py",
+        "existedBefore":  true,
+        "backupPath":  "originals\\apps\\api\\tests\\test_plivo_stream.py"
+    },
+    {
+        "relativePath":  "apps/api/tests/test_workflow_grounding_callbacks.py",
+        "existedBefore":  true,
+        "backupPath":  "originals\\apps\\api\\tests\\test_workflow_grounding_callbacks.py"
+    }
+]

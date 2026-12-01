@@ -186,11 +186,19 @@ def _webhook_request(path: str, signature: str) -> Request:
     ],
 )
 async def test_plivo_webhook_endpoints_accept_valid_internal_signature(
-    handler, path, method, signature_header
+    handler, path, method, signature_header, monkeypatch
 ):
+    monkeypatch.setattr(settings, "PLIVO_AUTH_TOKEN", "synthetic-associated-token")
+    monkeypatch.setattr(settings, "PLIVO_MAIN_AUTH_TOKEN", "synthetic-main-account-token")
     call_id = uuid.uuid4()
     internal_signature = call_webhook_signature(call_id)
-    call = SimpleNamespace(id=call_id, telephony_provider="plivo", status="queued")
+    is_answer = handler is plivo_routes.plivo_answer_xml
+    call = SimpleNamespace(
+        id=call_id,
+        telephony_provider="plivo",
+        status="in_progress" if is_answer else "queued",
+        provider_call_id="request-uuid" if is_answer else None,
+    )
     result = MagicMock()
     result.scalar_one_or_none.return_value = call
     db = MagicMock()
@@ -205,12 +213,27 @@ async def test_plivo_webhook_endpoints_accept_valid_internal_signature(
     api.dependency_overrides[plivo_routes.get_async_db] = provide_db
     nonce = "unique-request-nonce"
     params = {"CallStatus": "ringing", "CallUUID": "provider-call-id"}
+    if is_answer:
+        monkeypatch.setattr(settings, "PLIVO_STREAMING_ENABLED", True)
+        monkeypatch.setattr(settings, "BACKEND_URL", "https://callbacks.example.test")
+        params["RequestUUID"] = "request-uuid"
+
+        class MappingState:
+            async def bind_provider_call(self, **_mapping):
+                return True
+
+        monkeypatch.setattr(plivo_routes, "get_plivo_stream_state", lambda: MappingState())
     callback_path = f"{path}/{call_id}?sig={internal_signature}"
     callback_url = f"https://callbacks.example.test{callback_path}"
     canonical = callback_url + "".join(f"{key}{value}" for key, value in sorted(params.items())) + nonce
+    signature_token = (
+        settings.PLIVO_MAIN_AUTH_TOKEN
+        if "-Ma-" in signature_header
+        else settings.PLIVO_AUTH_TOKEN
+    )
     provider_signature = base64.b64encode(
         hmac.new(
-            settings.PLIVO_AUTH_TOKEN.encode(), canonical.encode(), hashlib.sha256
+            signature_token.encode(), canonical.encode(), hashlib.sha256
         ).digest()
     ).decode()
     async with httpx.AsyncClient(
@@ -228,14 +251,94 @@ async def test_plivo_webhook_endpoints_accept_valid_internal_signature(
         assert response.headers["content-type"].startswith("application/xml")
         xml = ElementTree.fromstring(response.content)
         assert xml.tag == "Response"
-        user = xml.find("./Dial/User")
-        assert user is not None
-        assert user.text == f"sip:call_{call_id}@sip.example.com"
-        assert xml.find(".//Sip") is None
+        stream = xml.find("./Stream")
+        assert stream is not None
+        assert stream.attrib["bidirectional"] == "true"
+        assert stream.attrib["contentType"] == "audio/x-mulaw;rate=8000"
+        assert str(call_id) in stream.text
     else:
         assert response.status_code == 200
         assert response.json() == {"ok": True}
     db.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("version", "header"),
+    [
+        ("v3", b"x-plivo-signature-ma-v3"),
+        ("v2", b"x-plivo-signature-ma-v2"),
+    ],
+)
+async def test_plivo_ma_signature_uses_primary_token_when_no_override_is_configured(
+    monkeypatch, version, header
+):
+    # Synthetic local vector: this deployment has one configured primary account.
+    account_token = "synthetic-primary-account-token"
+    monkeypatch.setattr(settings, "PLIVO_AUTH_TOKEN", account_token)
+    monkeypatch.setattr(settings, "PLIVO_MAIN_AUTH_TOKEN", "")
+    nonce = "synthetic-nonce"
+    request = _webhook_request("/api/v1/plivo/status/test-call", "internal-signature")
+    canonical = f"{request.url}{nonce}"
+    signature = base64.b64encode(
+        hmac.new(account_token.encode(), canonical.encode(), hashlib.sha256).digest()
+    ).decode()
+    request.scope["headers"].extend(
+        [
+            (header, signature.encode()),
+            (f"x-plivo-signature-{version}-nonce".encode(), nonce.encode()),
+        ]
+    )
+
+    assert await plivo_routes.verify_plivo_request(request)
+
+
+@pytest.mark.asyncio
+async def test_plivo_ma_signature_does_not_fall_back_when_explicit_main_token_is_configured(
+    monkeypatch,
+):
+    account_token = "synthetic-associated-token"
+    monkeypatch.setattr(settings, "PLIVO_AUTH_TOKEN", account_token)
+    monkeypatch.setattr(settings, "PLIVO_MAIN_AUTH_TOKEN", "synthetic-main-account-token")
+    nonce = "synthetic-nonce"
+    request = _webhook_request("/api/v1/plivo/status/test-call", "internal-signature")
+    signature = base64.b64encode(
+        hmac.new(
+            account_token.encode(),
+            f"{request.url}{nonce}".encode(),
+            hashlib.sha256,
+        ).digest()
+    ).decode()
+    request.scope["headers"].extend(
+        [
+            (b"x-plivo-signature-ma-v3", signature.encode()),
+            (b"x-plivo-signature-v3-nonce", nonce.encode()),
+        ]
+    )
+
+    assert not await plivo_routes.verify_plivo_request(request)
+
+
+@pytest.mark.asyncio
+async def test_plivo_v2_signature_uses_v2_nonce_when_v3_nonce_is_also_present(monkeypatch):
+    account_token = "synthetic-account-token"
+    monkeypatch.setattr(settings, "PLIVO_AUTH_TOKEN", account_token)
+    monkeypatch.setattr(settings, "PLIVO_MAIN_AUTH_TOKEN", "")
+    request = _webhook_request("/api/v1/plivo/status/test-call", "internal-signature")
+    v2_nonce = "synthetic-v2-nonce"
+    v3_nonce = "different-synthetic-v3-nonce"
+    signature = base64.b64encode(
+        hmac.new(account_token.encode(), f"{request.url}{v2_nonce}".encode(), hashlib.sha256).digest()
+    ).decode()
+    request.scope["headers"].extend(
+        [
+            (b"x-plivo-signature-v2", signature.encode()),
+            (b"x-plivo-signature-v2-nonce", v2_nonce.encode()),
+            (b"x-plivo-signature-v3-nonce", v3_nonce.encode()),
+        ]
+    )
+
+    assert await plivo_routes.verify_plivo_request(request)
 
 
 @pytest.mark.asyncio
@@ -273,7 +376,6 @@ class TestPlivoTelephonyProvider:
         monkeypatch.setattr(settings, "PLIVO_AUTH_ID", "TEST_AUTH_ID")
         monkeypatch.setattr(settings, "PLIVO_AUTH_TOKEN", "TEST_AUTH_TOKEN")
         monkeypatch.setattr(settings, "PLIVO_CALLER_ID", "+15551234567")
-        monkeypatch.setattr(settings, "SIP_PUBLIC_HOST", "sip.example.com")
 
     def test_base_url(self, provider):
         assert provider._base_url() == "https://api.plivo.com/v1/Account/TEST_AUTH_ID"
@@ -340,7 +442,7 @@ class TestPlivoTelephonyProvider:
             assert "hangup_method" in payload
             assert payload["answer_method"] == "POST"
             assert payload["hangup_method"] == "POST"
-            assert payload["time_limit"] == 60
+            assert payload["time_limit"] == 3600
             assert "/api/v1/plivo/xml/" in payload["answer_url"]
             assert "/api/v1/plivo/status/" in payload["hangup_url"]
             assert "sig=" in payload["answer_url"]
@@ -440,44 +542,6 @@ class TestPlivoTelephonyProvider:
             assert result is True
 
 
-class TestPlivoXMLGeneration:
-    """Tests for Plivo XML generation logic."""
-
-    def test_xml_structure(self):
-        """Test that generated XML has correct structure."""
-        sip_domain = "sip.example.com"
-        sip_uri = f"sip:voxai_voice_app@{sip_domain}"
-        
-        xml = f"""<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-    <Dial>
-        <User>{sip_uri}</User>
-    </Dial>
-</Response>"""
-        
-        assert '<?xml version="1.0" encoding="UTF-8"?>' in xml
-        assert "<Response>" in xml
-        assert "<Dial>" in xml
-        assert f"<User>{sip_uri}</User>" in xml
-        parsed = ElementTree.fromstring(xml)
-        assert parsed.find("./Dial/User").text == sip_uri
-        assert parsed.find(".//Sip") is None
-        assert "</Dial>" in xml
-        assert "</Response>" in xml
-
-    def test_fallback_xml(self):
-        """Test fallback XML when SIP domain not configured."""
-        xml = """<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-    <Speak voice="WOMAN" language="en-IN">Service temporarily unavailable. Please try again later.</Speak>
-    <Hangup/>
-</Response>"""
-        
-        assert "<Speak" in xml
-        assert "Service temporarily unavailable" in xml
-        assert "<Hangup/>" in xml
-
-
 # Test configuration fixture
 @pytest.fixture(autouse=True)
 def mock_settings_env(monkeypatch):
@@ -485,7 +549,6 @@ def mock_settings_env(monkeypatch):
     monkeypatch.setattr(settings, "PLIVO_AUTH_ID", "TEST_AUTH_ID")
     monkeypatch.setattr(settings, "PLIVO_AUTH_TOKEN", "TEST_AUTH_TOKEN")
     monkeypatch.setattr(settings, "PLIVO_CALLER_ID", "+15551234567")
-    monkeypatch.setattr(settings, "SIP_PUBLIC_HOST", "sip.example.com")
     monkeypatch.setattr(settings, "JWT_SECRET", "test-secret-key-for-testing-only")
     monkeypatch.setattr(settings, "PLIVO_AUTH_ID", "TEST_AUTH_ID")
     monkeypatch.setattr(settings, "PLIVO_AUTH_TOKEN", "TEST_AUTH_TOKEN")

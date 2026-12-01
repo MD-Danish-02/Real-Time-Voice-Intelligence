@@ -1,7 +1,7 @@
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ router = APIRouter(prefix="/calls", tags=["calls"])
 @router.post("/dial", response_model=CallOut)
 async def dial_outbound(
     payload: OutboundDialRequest,
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=255),
     ctx: RequestContext = Depends(require_manager),
     db: AsyncSession = Depends(get_async_db),
 ):
@@ -30,6 +31,7 @@ async def dial_outbound(
         to_number=payload.to_number,
         lead_id=payload.lead_id,
         custom_prompt=payload.custom_prompt,
+        idempotency_key=idempotency_key,
     )
     return call
 

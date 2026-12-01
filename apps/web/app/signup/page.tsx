@@ -1,5 +1,7 @@
 'use client';
 
+import { AcousticMark, JadeSculpture, Wordmark } from '@/components/Porcelain';
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bot, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
@@ -45,24 +47,24 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="auth-shell">
+    <div className="auth-shell"><aside className="auth-editorial"><Wordmark /><div><p className="eyebrow">VoxAI Porcelain</p><h2>Every conversation.<br/><em>A little more human.</em></h2><p>Knowledge, conversations and customer relationships. In one considered workspace.</p></div><JadeSculpture /><small>Voice intelligence, refined.</small></aside>
       <div className="auth-card">
         <div className="auth-brand">
-          <div className="auth-brand-mark"><Bot size={22} /></div>
-          <span>vox<span className="brand-accent">ai</span></span>
+          <div className="auth-brand-mark"><AcousticMark size={30} /></div>
+          <span className="auth-wordmark">VoxAI</span>
         </div>
         <h1>Create your workspace</h1>
         <p>Connect your CRM, add knowledge, and let your AI handle the rest.</p>
         <form onSubmit={handleSubmit} className="auth-form">
           <label className="field-label">Full name</label>
-          <input className="field-input" type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Jane Smith" autoFocus />
+          <input id="fullName" aria-label="full Name" className="field-input" type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Jane Smith" autoFocus />
           <label className="field-label" style={{ marginTop: 14 }}>Workspace name</label>
-          <input className="field-input" type="text" value={workspaceName} onChange={(e) => setWorkspaceName(e.target.value)} placeholder="Acme Inc (optional)" />
+          <input id="workspaceName" aria-label="workspace Name" className="field-input" type="text" value={workspaceName} onChange={(e) => setWorkspaceName(e.target.value)} placeholder="Acme Inc (optional)" />
           <label className="field-label" style={{ marginTop: 14 }}>Email</label>
-          <input className="field-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
+          <input id="email" aria-label="email" className="field-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
           <label className="field-label" style={{ marginTop: 14 }}>Password</label>
-          <input className="field-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
-          {error && <div className="modal-error"><AlertCircle size={15} /> {error}</div>}
+          <input id="password" aria-label="password" className="field-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+          {error && <div className="modal-error" role="alert"><AlertCircle size={15} /> {error}</div>}
           <button className="button button-primary auth-submit" type="submit" disabled={loading}>
             {loading ? <><Loader2 size={16} className="spin" />Creating account…</> : <>Create account <ArrowRight size={16} /></>}
           </button>

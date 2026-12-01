@@ -1,0 +1,13 @@
+﻿{
+    "created_at":  "2026-11-23T10:58:05.4622885+05:30",
+    "repository_root":  "C:\\Users\\Aman\\OneDrive - VVNT\\Documents\\ChatGPT\\AI-Final-Voice-Agent",
+    "files":  [
+                  "apps/api/app/voice_pipeline/plivo_stream.py",
+                  "apps/api/app/providers/voice/groq_adapters.py",
+                  "apps/api/app/providers/voice/tts/piper.py",
+                  "apps/api/tests/test_plivo_stream.py",
+                  "apps/api/tests/test_groq_adapters.py",
+                  "apps/api/tests/test_piper_tts.py"
+              ],
+    "restore_note":  "Restore-Originals.ps1 overwrites the listed targets with their pre-edit copies."
+}

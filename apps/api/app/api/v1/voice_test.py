@@ -1,7 +1,7 @@
 """
 Local Voice Test WebSocket Endpoint and Interactive Browser Test Harness.
 Enables end-to-end testing of the REAL voice pipeline (Microphone -> Silero VAD ->
-faster-whisper -> Groq -> Kokoro ONNX TTS -> Audio Out) with multi-turn conversation
+faster-whisper -> Groq -> Piper TTS -> Audio Out) with multi-turn conversation
 and real-time barge-in interruption without needing a paid telephony provider.
 """
 import asyncio
@@ -32,7 +32,7 @@ async def voice_websocket_test(websocket: WebSocket, tenant_id: Optional[str] = 
     """
     Real-time bidirectional audio streaming WebSocket for local voice testing:
     - Client sends binary 16kHz PCM16 audio from microphone (or JSON control messages).
-    - Server streams binary 16kHz PCM16 audio from Kokoro ONNX TTS to client speaker.
+    - Server streams binary 16kHz PCM16 audio from Piper TTS to client speaker.
     - Emits real-time turn events (VAD, STT, LLM tokens, TTS metrics, barge-in).
     """
     await websocket.accept()
@@ -131,7 +131,7 @@ async def voice_websocket_test(websocket: WebSocket, tenant_id: Optional[str] = 
         "vad": session.vad.runtime_name,
         "stt": f"{type(session.orchestrator.stt).__name__} ({getattr(session.orchestrator.stt, 'language', getattr(session.orchestrator.stt, '_language', 'auto'))})",
         "llm": f"{type(session.orchestrator.llm).__name__} ({settings.GROQ_MODEL if type(session.orchestrator.llm).__name__ == 'GroqLLMProvider' else 'mock'}; per-utterance language)",
-        "tts": f"{type(session.orchestrator.tts).__name__} (Kokoro ONNX; hf_alpha / hi or af_heart / en-us per utterance)",
+        "tts": f"{type(session.orchestrator.tts).__name__} (Piper; Hindi Priyamvada / English Kristin)",
     }
 
     # Send session initialized confirmation
@@ -176,7 +176,7 @@ async def voice_websocket_test(websocket: WebSocket, tenant_id: Optional[str] = 
                         session.orchestrator.interrupt()
                         await session.orchestrator.notify_interruption({"reason": "manual_interrupt"})
                     elif msg_type == "text_input":
-                        # Full conversational turn through real LLM and streaming Kokoro TTS
+                        # Full conversational turn through the configured LLM and Piper TTS
                         sim_text = data.get("text", "").strip()
                         if sim_text:
                             session.schedule_input_text(sim_text)
@@ -286,14 +286,14 @@ async def voice_test_html_page():
       </h1>
 
       <div class="pipeline-flow">
-        <strong>Pipeline:</strong> Microphone &rarr; VAD &rarr; Groq Whisper STT &rarr; Groq LLM (Qwen) &rarr; Kokoro ONNX TTS &rarr; Speaker
+        <strong>Pipeline:</strong> Microphone &rarr; VAD &rarr; Groq Whisper STT &rarr; Groq LLM &rarr; Piper TTS &rarr; Speaker
       </div>
 
       <div class="pipeline-badge-row">
         <span class="tech-tag active">VAD: runtime reported at session start</span>
         <span class="tech-tag active">STT: Groq Whisper (Turbo)</span>
         <span class="tech-tag active">LLM: Groq Qwen 3.8-27b</span>
-        <span class="tech-tag tts">TTS: Kokoro ONNX (language detected per utterance)</span>
+        <span class="tech-tag tts">TTS: Piper (Hindi Priyamvada / English Kristin)</span>
         <span class="tech-tag">Audio: 16kHz PCM16</span>
       </div>
 
@@ -564,7 +564,7 @@ async def voice_test_html_page():
       ws.onmessage = async (event) => {
         if (ws !== callSocket) return;
         if (event.data instanceof ArrayBuffer) {
-          // Binary audio chunk from Kokoro ONNX TTS
+          // Binary audio chunk from Piper TTS
           setStatus('badge-speaking', 'AI SPEAKING');
           if (firstAudioReceivedAt === null) firstAudioReceivedAt = performance.now();
           playPcmChunk(event.data);

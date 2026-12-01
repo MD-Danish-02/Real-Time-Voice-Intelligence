@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from app.core.config import is_nonproduction_environment, settings
 from app.models.lead import Lead, LeadCallState
 from app.models.tenant import Tenant, TenantBusinessRules
 
@@ -35,10 +36,22 @@ def _is_within_calling_hours(rules: TenantBusinessRules, now_utc: datetime) -> b
     return rules.calling_hours_start <= local_time <= rules.calling_hours_end
 
 
+def _calling_hours_testing_bypass_enabled() -> bool:
+    """Allow the explicit calling-hours bypass only in known non-production modes."""
+    return settings.BYPASS_CALLING_HOURS_FOR_TESTING and is_nonproduction_environment()
+
+
+def active_call_lock_testing_bypass_enabled() -> bool:
+    """Allow bypassing stale active-call eligibility locks only in known non-production modes."""
+    return settings.BYPASS_ACTIVE_CALL_LOCK_FOR_TESTING and is_nonproduction_environment()
+
+
 def evaluate_eligibility(
     *, tenant: Tenant, rules: TenantBusinessRules, lead: Lead, call_state: LeadCallState,
     now_utc: Optional[datetime] = None, telephony_available: bool = True,
     already_has_active_call_job: bool = False,
+    active_call_exists: bool = False,
+    bypass_test_limits: bool = False,
 ) -> EligibilityResult:
     now_utc = now_utc or datetime.now(timezone.utc)
 
@@ -65,27 +78,39 @@ def evaluate_eligibility(
     elif (lead.crm_status or "").strip().lower() in disallowed_default:
         return EligibilityResult(False, "CRM_STATUS_NOT_ALLOWED", "SKIP")
 
-    if already_has_active_call_job:
-        return EligibilityResult(False, "ALREADY_QUEUED_OR_CALLING", "WAIT")
-
-    if call_state.calling_status == "calling":
+    # A real active Call row is authoritative. The non-production testing
+    # bypass is only for stale queue/LeadCallState locks, never live calls.
+    if active_call_exists:
         return EligibilityResult(False, "CALL_IN_PROGRESS", "WAIT")
 
-    if call_state.attempt_count >= rules.max_attempts:
+    if already_has_active_call_job and not active_call_lock_testing_bypass_enabled():
+        return EligibilityResult(False, "ALREADY_QUEUED_OR_CALLING", "WAIT")
+
+    if (
+        call_state.calling_status == "calling"
+        and not active_call_lock_testing_bypass_enabled()
+    ):
+        return EligibilityResult(False, "CALL_IN_PROGRESS", "WAIT")
+
+    if call_state.attempt_count >= rules.max_attempts and not bypass_test_limits:
         return EligibilityResult(False, "MAX_ATTEMPTS_REACHED", "SKIP")
 
     if call_state.callback_at and call_state.callback_at > now_utc:
         return EligibilityResult(False, "CALLBACK_NOT_DUE", "WAIT")
 
-    if call_state.next_call_at and call_state.next_call_at > now_utc:
-        return EligibilityResult(False, "RETRY_INTERVAL_NOT_REACHED", "WAIT")
-
-    if call_state.last_call_at:
-        earliest_retry = call_state.last_call_at + timedelta(minutes=rules.retry_interval_minutes)
-        if now_utc < earliest_retry:
+    if not bypass_test_limits:
+        if call_state.next_call_at and call_state.next_call_at > now_utc:
             return EligibilityResult(False, "RETRY_INTERVAL_NOT_REACHED", "WAIT")
 
-    if not _is_within_calling_hours(rules, now_utc):
+        if call_state.last_call_at:
+            earliest_retry = call_state.last_call_at + timedelta(minutes=rules.retry_interval_minutes)
+            if now_utc < earliest_retry:
+                return EligibilityResult(False, "RETRY_INTERVAL_NOT_REACHED", "WAIT")
+
+    if (
+        not _is_within_calling_hours(rules, now_utc)
+        and not _calling_hours_testing_bypass_enabled()
+    ):
         return EligibilityResult(False, "OUTSIDE_CALLING_HOURS", "WAIT")
 
     if not telephony_available:

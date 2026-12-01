@@ -1,6 +1,6 @@
 """
 Silero VAD (Voice Activity Detection) Module.
-Calibrated specifically for real-time telephone conversations (ARI / SIP / RTP).
+Calibrated for low-latency telephone audio frames.
 
 Features:
 - Real-time speech probability estimation on 16kHz PCM16 audio
@@ -11,6 +11,7 @@ Features:
 """
 import math
 import struct
+import threading
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -22,6 +23,14 @@ logger = get_logger("voice.vad")
 # Frame size for Silero VAD at 16kHz: 512 samples = 32ms (or 256 for 16ms)
 SILERO_FRAME_SIZE = 512
 SAMPLE_RATE = 16000
+_SHARED_ONNX_SESSION = None
+_ONNX_SESSION_INIT_LOCK = threading.Lock()
+
+
+def warmup_silero_vad() -> str:
+    """Initialize the reusable Silero ONNX session before the first live stream."""
+    detector = SileroVADDetector()
+    return detector.runtime_name
 
 
 @dataclass
@@ -78,28 +87,34 @@ class SileroVADDetector:
 
     def _init_model(self) -> None:
         """Initializes Silero VAD (ONNX or PyTorch) if available."""
+        global _SHARED_ONNX_SESSION
         if self._init_attempted:
             return
         self._init_attempted = True
-        try:
-            import onnxruntime as ort  # type: ignore
-
-            # Check if silero-vad onnx model path exists
-            import silero_vad  # type: ignore
-            import os
-
-            model_path = os.path.join(os.path.dirname(silero_vad.__file__), "data", "silero_vad.onnx")
-            if os.path.exists(model_path):
-                opts = ort.SessionOptions()
-                opts.inter_op_num_threads = 1
-                opts.intra_op_num_threads = 1
-                self._onnx_session = ort.InferenceSession(
-                    model_path, sess_options=opts, providers=["CPUExecutionProvider"]
-                )
-                logger.info("silero_vad_onnx_initialized")
+        with _ONNX_SESSION_INIT_LOCK:
+            if _SHARED_ONNX_SESSION is not None:
+                self._onnx_session = _SHARED_ONNX_SESSION
                 return
-        except Exception as exc:
-            self._init_error = f"{type(exc).__name__}: {exc}"
+            try:
+                import onnxruntime as ort  # type: ignore
+
+                # Check if silero-vad onnx model path exists
+                import silero_vad  # type: ignore
+                import os
+
+                model_path = os.path.join(os.path.dirname(silero_vad.__file__), "data", "silero_vad.onnx")
+                if os.path.exists(model_path):
+                    opts = ort.SessionOptions()
+                    opts.inter_op_num_threads = 1
+                    opts.intra_op_num_threads = 1
+                    self._onnx_session = ort.InferenceSession(
+                        model_path, sess_options=opts, providers=["CPUExecutionProvider"]
+                    )
+                    _SHARED_ONNX_SESSION = self._onnx_session
+                    logger.info("silero_vad_onnx_initialized")
+                    return
+            except Exception as exc:
+                self._init_error = f"{type(exc).__name__}: {exc}"
 
         logger.warning(
             "silero_vad_unavailable_using_energy_estimator",

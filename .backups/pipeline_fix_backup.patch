@@ -1,0 +1,1086 @@
+# Restore patch: reverse only the edits made for the four approved fixes.
+--- a/apps/api/app/api/v1/plivo.py
++++ b/apps/api/app/api/v1/plivo.py
+@@ -7,11 +7,10 @@
+ import json
+ import uuid
+ import asyncio
+-from datetime import datetime, timedelta, timezone
++from datetime import datetime, timezone
+ from typing import Optional
+ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+ from xml.etree import ElementTree
+-from zoneinfo import ZoneInfo
+ 
+ from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+ from sqlalchemy import select
+@@ -26,11 +25,8 @@
+     verify_plivo_websocket_signature,
+ )
+ from app.db.session import AsyncSessionLocal, get_async_db
+-from app.models.call import Call, CallAnalysis, CallEvent
++from app.models.call import Call, CallEvent
+ from app.models.enums import CallStatus
+-from app.models.lead import LeadCallState
+-from app.models.scheduling import Callback
+-from app.models.tenant import TenantBusinessRules
+ from app.voice_pipeline.plivo_stream_security import get_plivo_stream_state
+ 
+ logger = get_logger("plivo.webhooks")
+@@ -44,7 +40,6 @@
+         CallStatus.IN_PROGRESS.value,
+     }
+ )
+-PLIVO_POST_CALL_ENQUEUE_TTL_SECONDS = 24 * 60 * 60
+ 
+ 
+ def _call_is_streamable(call: Call) -> bool:
+@@ -54,6 +49,8 @@
+ 
+ async def _persist_plivo_stream_transcript(call_id: str, segments: list[dict]) -> None:
+     """Persist captured Pipecat text frames for the post-call task, without logging text."""
++    if not segments:
++        return
+     call_uuid = uuid.UUID(call_id)
+     async with AsyncSessionLocal() as db:
+         call = (await db.execute(select(Call).where(Call.id == call_uuid))).scalar_one_or_none()
+@@ -83,121 +80,6 @@
+             existing_segments = []
+         event.payload_json = json.dumps(existing_segments + segments, ensure_ascii=False)
+         await db.commit()
+-
+-
+-async def _enqueue_plivo_post_call_if_ready(call_id: str | uuid.UUID) -> bool:
+-    """Two-sided, idempotent trigger: enqueue only after completion and usable transcript commit."""
+-    call_uuid = uuid.UUID(str(call_id))
+-    async with AsyncSessionLocal() as db:
+-        call = (await db.execute(
+-            select(Call).where(Call.id == call_uuid, Call.telephony_provider == "plivo")
+-        )).scalar_one_or_none()
+-        if call is None or call.status != CallStatus.COMPLETED.value:
+-            return False
+-        event = (await db.execute(
+-            select(CallEvent).where(
+-                CallEvent.call_id == call_uuid,
+-                CallEvent.event_type == "PLIVO_STREAM_TRANSCRIPT",
+-            ).order_by(CallEvent.created_at.desc()).limit(1)
+-        )).scalars().first()
+-        if event is None:
+-            logger.info("plivo_post_call_deferred_until_stream_cleanup", call_id=str(call_uuid))
+-            return False
+-        analysis = (await db.execute(
+-            select(CallAnalysis).where(CallAnalysis.call_id == call_uuid)
+-        )).scalar_one_or_none()
+-        if analysis is not None:
+-            return False
+-        try:
+-            segments = json.loads(event.payload_json or "[]")
+-        except (TypeError, json.JSONDecodeError):
+-            logger.error("plivo_post_call_transcript_invalid", call_id=str(call_uuid))
+-            return False
+-        usable_segments = [
+-            item for item in segments
+-            if isinstance(item, dict)
+-            and item.get("speaker") in ("ai", "customer")
+-            and isinstance(item.get("text"), str)
+-            and item["text"].strip()
+-        ] if isinstance(segments, list) else []
+-        if not usable_segments:
+-            logger.info("plivo_post_call_skipped_no_transcript", call_id=str(call_uuid))
+-            return False
+-
+-    from app.core.redis import get_redis
+-    redis = get_redis()
+-    enqueue_key = f"voxai:plivo:post_call:enqueued:{call_uuid}"
+-    claimed = await redis.set(
+-        enqueue_key,
+-        "1",
+-        ex=PLIVO_POST_CALL_ENQUEUE_TTL_SECONDS,
+-        nx=True,
+-    )
+-    if not claimed:
+-        return False
+-    try:
+-        from app.workers.tasks import process_plivo_post_call_pipeline
+-
+-        process_plivo_post_call_pipeline.delay(str(call_uuid))
+-    except Exception:
+-        await redis.delete(enqueue_key)
+-        raise
+-    logger.info("plivo_post_call_pipeline_enqueued", call_id=str(call_uuid))
+-    return True
+-
+-
+-async def _schedule_plivo_callback(call_id: str, *, callback_at_iso: str, reason: str) -> dict:
+-    """Persist one validated, call-bound callback; reject ambiguous/invalid times safely."""
+-    try:
+-        requested_at = datetime.fromisoformat(callback_at_iso)
+-    except (TypeError, ValueError):
+-        return {"scheduled": False, "reason": "invalid callback time"}
+-
+-    call_uuid = uuid.UUID(call_id)
+-    async with AsyncSessionLocal() as db:
+-        current_call = (await db.execute(
+-            select(Call).where(Call.id == call_uuid, Call.telephony_provider == "plivo").with_for_update()
+-        )).scalar_one_or_none()
+-        if current_call is None or not _call_is_streamable(current_call) or not current_call.lead_id:
+-            return {"scheduled": False, "reason": "call is not eligible for callback scheduling"}
+-        rules = (await db.execute(
+-            select(TenantBusinessRules).where(TenantBusinessRules.tenant_id == current_call.tenant_id)
+-        )).scalar_one_or_none()
+-        call_state = (await db.execute(
+-            select(LeadCallState).where(LeadCallState.lead_id == current_call.lead_id).with_for_update()
+-        )).scalar_one_or_none()
+-        if rules is None or not rules.callback_enabled or call_state is None:
+-            return {"scheduled": False, "reason": "callbacks are unavailable"}
+-        try:
+-            if requested_at.tzinfo is None:
+-                requested_at = requested_at.replace(tzinfo=ZoneInfo(rules.timezone))
+-            requested_at = requested_at.astimezone(timezone.utc)
+-        except Exception:
+-            return {"scheduled": False, "reason": "invalid callback timezone"}
+-        now = datetime.now(timezone.utc)
+-        if requested_at <= now or requested_at > now + timedelta(days=366):
+-            return {"scheduled": False, "reason": "callback time must be within the next year"}
+-
+-        existing = (await db.execute(
+-            select(Callback).where(
+-                Callback.call_id == current_call.id,
+-                Callback.status == "scheduled",
+-            ).limit(1)
+-        )).scalars().first()
+-        if existing is not None:
+-            return {"scheduled": True, "reason": "callback already scheduled"}
+-        db.add(Callback(
+-            tenant_id=current_call.tenant_id,
+-            lead_id=current_call.lead_id,
+-            call_id=current_call.id,
+-            callback_at=requested_at,
+-            timezone=rules.timezone,
+-            reason=reason[:255] if reason else None,
+-        ))
+-        call_state.callback_at = requested_at
+-        call_state.calling_status = "callback_scheduled"
+-        await db.commit()
+-        return {"scheduled": True}
+ 
+ 
+ async def _maintain_stream_claim(state, claim, stop_event: asyncio.Event) -> None:
+@@ -545,7 +427,6 @@
+ 
+     state = None
+     claim = None
+-    stream_id = None
+     try:
+         call_uuid = uuid.UUID(call_id)
+         internal_sig = websocket.query_params.get("sig", "")
+@@ -750,32 +631,6 @@
+             greeting_for_language,
+         )
+ 
+-        async def schedule_callback_action(*, callback_at_iso: str, reason: str) -> dict:
+-            return await _schedule_plivo_callback(
+-                call_id,
+-                callback_at_iso=callback_at_iso,
+-                reason=reason,
+-            )
+-
+-        async def request_provider_hangup(reason: str) -> None:
+-            async with AsyncSessionLocal() as db:
+-                current_call = (await db.execute(
+-                    select(Call).where(Call.id == call_uuid, Call.telephony_provider == "plivo")
+-                )).scalar_one_or_none()
+-                provider_call_uuid = current_call.provider_call_id if current_call else None
+-                still_active = current_call is not None and _call_is_streamable(current_call)
+-            if not provider_call_uuid or not still_active:
+-                logger.info(
+-                    "plivo_call_hangup_skipped_not_active",
+-                    call_id=call_id,
+-                    stream_id=stream_id,
+-                    reason=reason,
+-                )
+-                return
+-            from app.providers.telephony.factory import get_telephony_provider
+-
+-            await get_telephony_provider("plivo").hangup(provider_call_id=provider_call_uuid)
+-
+         language = settings.PIPER_DEFAULT_LANG.strip().lower()
+         if language not in ("hi", "en"):
+             raise RuntimeError("PIPER_DEFAULT_LANG must be either hi or en.")
+@@ -809,8 +664,6 @@
+             call_id=call_id,
+             piper_voices=piper_voices,
+             language=language,
+-            schedule_callback_handler=schedule_callback_action,
+-            hangup_handler=request_provider_hangup,
+         )
+         worker = PipelineWorker(
+             pipeline,
+@@ -850,14 +703,8 @@
+             await lease_task
+             raise RuntimeError("Plivo stream claim renewal stopped unexpectedly.")
+         await runner_task
+-        logger.info("plivo_stream_worker_completed", call_id=call_id, stream_id=stream_id)
+-    except WebSocketDisconnect as exc:
+-        logger.info(
+-            "plivo_stream_disconnected",
+-            call_id=call_id,
+-            stream_id=stream_id,
+-            websocket_close_code=getattr(exc, "code", None),
+-        )
++    except WebSocketDisconnect:
++        logger.info("plivo_stream_disconnected", call_id=call_id)
+     except asyncio.CancelledError:
+         raise
+     except Exception as exc:
+@@ -871,12 +718,7 @@
+                 error_type=getattr(exc, "error_type", type(exc).__name__),
+             )
+         else:
+-            logger.error(
+-                "plivo_stream_failed",
+-                call_id=call_id,
+-                stream_id=stream_id,
+-                error_type=type(exc).__name__,
+-            )
++            logger.error("plivo_stream_failed", call_id=call_id, error_type=type(exc).__name__)
+         try:
+             await websocket.close(code=1011, reason="Stream processing failed")
+         except Exception:
+@@ -905,33 +747,16 @@
+                 call_id=call_id,
+                 error_type=type(exc).__name__,
+             )
+-        logger.info("plivo_stream_cleanup_completed", call_id=call_id, stream_id=stream_id)
+-        if transcript_capture is not None:
++        logger.info("plivo_stream_cleanup_completed", call_id=call_id)
++        if transcript_capture is not None and transcript_capture.segments:
+             try:
+                 await _persist_plivo_stream_transcript(call_id, transcript_capture.segments)
+             except Exception as exc:
+                 logger.error(
+                     "plivo_stream_transcript_persist_failed",
+                     call_id=call_id,
+-                    stream_id=stream_id,
+                     error_type=type(exc).__name__,
+                 )
+-            else:
+-                logger.info(
+-                    "plivo_stream_transcript_persisted",
+-                    call_id=call_id,
+-                    stream_id=stream_id,
+-                    segment_count=len(transcript_capture.segments),
+-                )
+-                try:
+-                    await _enqueue_plivo_post_call_if_ready(call_id)
+-                except Exception as exc:
+-                    logger.error(
+-                        "plivo_post_call_pipeline_enqueue_failed",
+-                        call_id=call_id,
+-                        stream_id=stream_id,
+-                        error_type=type(exc).__name__,
+-                    )
+ 
+ 
+ @router.post("/status/{call_id}")
+@@ -977,12 +802,6 @@
+     }
+     raw_status = str(form_data.get("CallStatus") or "").lower()
+     status = status_map.get(raw_status)
+-    logger.info(
+-        "plivo_status_callback_received",
+-        call_id=call_id,
+-        provider_status=raw_status or "unknown",
+-        mapped_status=status or "unmapped",
+-    )
+     
+     if status in ("completed", "busy", "no_answer", "failed"):
+         dur = form_data.get("Duration") or form_data.get("CallDuration")
+@@ -1006,9 +825,9 @@
+         await db.commit()
+         if status == "completed":
+             try:
+-                # Transcript persistence occurs during WebSocket cleanup. The
+-                # second trigger there covers the inverse callback/cleanup order.
+-                await _enqueue_plivo_post_call_if_ready(call.id)
++                from app.workers.tasks import process_plivo_post_call_pipeline
++
++                process_plivo_post_call_pipeline.delay(str(call.id))
+             except Exception as exc:
+                 logger.error(
+                     "plivo_post_call_pipeline_enqueue_failed",
+--- a/apps/api/app/workers/tasks.py
++++ b/apps/api/app/workers/tasks.py
+@@ -17,6 +17,10 @@
+ logger = get_logger("workers.tasks")
+ CALL_JOB_LOCK_LEASE_SECONDS = 600
+ DIAL_REQUEST_STARTED = "dial_request_started"
++
++
++class _PostCallTranscriptPending(Exception):
++    pass
+ 
+ 
+ def _call_job_claimable_filter(CallJob, now):
+@@ -276,16 +280,14 @@
+                 ).order_by(CallEvent.created_at.desc()).limit(1)
+             )).scalars().first()
+             if event is None:
+-                logger.info("plivo_post_call_skipped_transcript_missing", call_id=call_id)
+-                return "transcript_unavailable"
++                raise _PostCallTranscriptPending("Plivo stream transcript is not persisted yet.")
+             import json
+             try:
+                 segments = json.loads(event.payload_json or "[]")
+             except (TypeError, json.JSONDecodeError) as exc:
+                 raise ValueError("Stored Plivo transcript event is invalid.") from exc
+             if not isinstance(segments, list) or not segments:
+-                logger.info("plivo_post_call_skipped_transcript_empty", call_id=call_id)
+-                return "transcript_unavailable"
++                raise _PostCallTranscriptPending("Plivo stream transcript is empty.")
+             segments = [
+                 item for item in segments
+                 if isinstance(item, dict)
+@@ -294,8 +296,7 @@
+                 and item["text"].strip()
+             ]
+             if not segments:
+-                logger.info("plivo_post_call_skipped_transcript_unusable", call_id=call_id)
+-                return "transcript_unavailable"
++                raise _PostCallTranscriptPending("Plivo stream transcript has no usable segments.")
+             full_text = "\n".join(item["text"] for item in segments)
+             from app.core.config import settings
+             if settings.LLM_PROVIDER_MODE == "mock":
+@@ -318,6 +319,11 @@
+ 
+     try:
+         return _run(go())
++    except _PostCallTranscriptPending as exc:
++        if self.request.retries >= self.max_retries:
++            logger.warning("plivo_post_call_transcript_unavailable", call_id=call_id)
++            return "transcript_unavailable"
++        raise self.retry(exc=exc, countdown=min(5 * (2 ** self.request.retries), 120))
+     except Exception as exc:
+         logger.error("plivo_post_call_pipeline_failed", call_id=call_id, error_type=type(exc).__name__)
+         if self.request.retries >= self.max_retries:
+--- a/apps/api/app/voice_pipeline/plivo_stream.py
++++ b/apps/api/app/voice_pipeline/plivo_stream.py
+@@ -11,7 +11,6 @@
+ import time
+ from collections import deque
+ from collections.abc import AsyncGenerator
+-from dataclasses import dataclass
+ from types import SimpleNamespace
+ from typing import Any, Optional
+ 
+@@ -20,7 +19,6 @@
+     Frame,
+     InputAudioRawFrame,
+     InterruptionFrame,
+-    TTSStoppedFrame,
+     TTSAudioRawFrame,
+     TTSSpeakFrame,
+     TranscriptionFrame,
+@@ -41,48 +39,6 @@
+ MAX_MOCK_UTTERANCE_BYTES = PIPELINE_SAMPLE_RATE * 2 * 30
+ _GREETING_AUDIO_CACHE: dict[tuple[str, str, str, int], bytes] = {}
+ _GREETING_CACHE_LOCK = asyncio.Lock()
+-
+-
+-@dataclass
+-class PlivoHangupRequestedFrame(Frame):
+-    """Ordered marker that requests hangup after the preceding TTS turn finishes."""
+-
+-    reason: str = "conversation_complete"
+-
+-
+-class PlivoCallActionProcessor(FrameProcessor):
+-    """Run provider hangup only after Piper reports the closing speech stopped."""
+-
+-    def __init__(self, *, call_id: str, hangup_handler=None):
+-        super().__init__(name="plivo-call-action")
+-        self.call_id = call_id
+-        self.hangup_handler = hangup_handler
+-        self._hangup_after_tts: Optional[str] = None
+-
+-    async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
+-        await super().process_frame(frame, direction)
+-        if isinstance(frame, PlivoHangupRequestedFrame):
+-            self._hangup_after_tts = frame.reason
+-            logger.info("plivo_call_hangup_queued_after_tts", call_id=self.call_id)
+-            return
+-        if isinstance(frame, TTSStoppedFrame) and self._hangup_after_tts is not None:
+-            reason = self._hangup_after_tts
+-            self._hangup_after_tts = None
+-            await self.push_frame(frame, direction)
+-            if self.hangup_handler is None:
+-                logger.error("plivo_call_hangup_handler_unavailable", call_id=self.call_id)
+-                return
+-            try:
+-                await self.hangup_handler(reason)
+-                logger.info("plivo_call_hangup_requested", call_id=self.call_id)
+-            except Exception as exc:
+-                logger.error(
+-                    "plivo_call_hangup_request_failed",
+-                    call_id=self.call_id,
+-                    error_type=type(exc).__name__,
+-                )
+-            return
+-        await self.push_frame(frame, direction)
+ 
+ 
+ def _greeting_cache_key(text: str, voice: str, language: str, sample_rate: int) -> tuple[str, str, str, int]:
+@@ -206,11 +162,6 @@
+             if message.get("streamId") != self._stream_id:
+                 logger.warning("plivo_stream_stop_id_mismatch", call_id=self._call_id)
+                 return None
+-            logger.info(
+-                "plivo_stream_stop_received",
+-                call_id=self._call_id,
+-                stream_id=self._stream_id,
+-            )
+             return EndFrame()
+         if event == "start":
+             start = message.get("start")
+@@ -626,8 +577,6 @@
+     language: str = "hi",
+     stt_processor: Optional[FrameProcessor] = None,
+     llm_processor: Optional[FrameProcessor] = None,
+-    schedule_callback_handler=None,
+-    hangup_handler=None,
+ ):
+     """Build the call pipeline from configured adapters; never substitute mock inference."""
+     if stt_processor is None or llm_processor is None:
+@@ -649,9 +598,6 @@
+         raise TypeError("Plivo streaming STT and LLM adapters must be Pipecat FrameProcessors.")
+     if isinstance(stt, MockSTTProcessor) or isinstance(llm, MockLLMProcessor):
+         raise TypeError("Protocol-only mock processors cannot be used for live outbound calls.")
+-    configure_actions = getattr(llm, "configure_call_actions", None)
+-    if callable(configure_actions):
+-        configure_actions(schedule_callback_handler=schedule_callback_handler)
+     language_state = TranscriptionLanguageState()
+     language_router = TranscriptionLanguageRouter(language_state, call_id=call_id)
+     tts = PiperPipecatTTSService(
+@@ -673,10 +619,9 @@
+         capture_customer=False,
+         capture_assistant=True,
+     )
+-    call_actions = PlivoCallActionProcessor(call_id=call_id, hangup_handler=hangup_handler)
+     pipeline = Pipeline([
+         transport.input(), stt, language_router, customer_capture, llm,
+-        assistant_capture, tts, call_actions, transport.output()
++        assistant_capture, tts, transport.output()
+     ])
+     return pipeline, stt, llm, tts, transcript
+ 
+--- a/apps/api/app/providers/voice/groq_adapters.py
++++ b/apps/api/app/providers/voice/groq_adapters.py
+@@ -7,10 +7,9 @@
+ """
+ import asyncio
+ import io
+-import json
+ import time
+ import wave
+-from typing import Any, Callable, Optional
++from typing import Optional
+ 
+ from groq import AsyncGroq
+ from pipecat.frames.frames import (
+@@ -24,7 +23,7 @@
+ 
+ from app.core.config import settings
+ from app.core.logging import get_logger
+-from app.voice_pipeline.plivo_stream import PIPELINE_SAMPLE_RATE, PlivoHangupRequestedFrame
++from app.voice_pipeline.plivo_stream import PIPELINE_SAMPLE_RATE
+ from app.voice_pipeline.vad import SileroVADDetector
+ 
+ logger = get_logger("voice_pipeline.groq_adapters")
+@@ -64,9 +63,6 @@
+         language = settings.STT_LANGUAGE.strip().lower()
+         self.language: Optional[str] = language if language not in ("", "auto") else None
+         self._utterance_queue: Optional[asyncio.Queue] = None
+-        self._audio_frame_count = 0
+-        self._audio_bytes = 0
+-        self._last_activity_log_at = 0.0
+ 
+     async def setup(self, setup) -> None:
+         await super().setup(setup)
+@@ -84,18 +80,6 @@
+         if frame.sample_rate != PIPELINE_SAMPLE_RATE or frame.num_channels != 1:
+             raise ValueError("Groq streaming STT expects mono 16 kHz PCM input frames.")
+ 
+-        now = time.monotonic()
+-        self._audio_frame_count += 1
+-        self._audio_bytes += len(frame.audio)
+-        if self._audio_frame_count == 1 or now - self._last_activity_log_at >= 15.0:
+-            logger.info(
+-                "plivo_stream_audio_activity",
+-                call_id=self.call_id,
+-                audio_frames=self._audio_frame_count,
+-                audio_bytes=self._audio_bytes,
+-                audio_duration_ms=round(self._audio_bytes / 32.0, 1),
+-            )
+-            self._last_activity_log_at = now
+         events = await asyncio.to_thread(self.vad.process_chunk, frame.audio)
+         for event in events:
+             if event.event_type == "SPEECH_STARTED":
+@@ -106,13 +90,6 @@
+                     raise RuntimeError("Groq STT processor received audio before Pipecat setup.")
+                 try:
+                     self._utterance_queue.put_nowait((event.speech_buffer, direction))
+-                    logger.info(
+-                        "groq_stt_speech_ended",
+-                        call_id=self.call_id,
+-                        utterance_bytes=len(event.speech_buffer),
+-                        utterance_duration_ms=round(len(event.speech_buffer) / 32.0, 1),
+-                        queued_utterances=self._utterance_queue.qsize(),
+-                    )
+                 except asyncio.QueueFull:
+                     logger.error("groq_stt_utterance_queue_full", call_id=self.call_id)
+                     await self._emit_retry_prompt(direction)
+@@ -202,49 +179,6 @@
+ 
+     _MAX_HISTORY_MESSAGES = 13
+     _GPT_OSS_REASONING_MODELS = {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}
+-    _CALL_ACTION_TOOLS = [
+-        {
+-            "type": "function",
+-            "function": {
+-                "name": "schedule_callback",
+-                "description": (
+-                    "Schedule a callback only after the caller has clearly requested one and a specific "
+-                    "future time has been established. If timing is unclear, ask a spoken clarification "
+-                    "instead of calling this tool. Include a natural spoken confirmation."
+-                ),
+-                "parameters": {
+-                    "type": "object",
+-                    "properties": {
+-                        "callback_at_iso": {"type": "string", "description": "ISO-8601 datetime with timezone."},
+-                        "reason": {"type": "string"},
+-                        "spoken_confirmation": {"type": "string"},
+-                        "unavailable_text": {"type": "string"},
+-                    },
+-                    "required": ["callback_at_iso", "reason", "spoken_confirmation", "unavailable_text"],
+-                    "additionalProperties": False,
+-                },
+-            },
+-        },
+-        {
+-            "type": "function",
+-            "function": {
+-                "name": "end_call",
+-                "description": (
+-                    "End the call only when the caller has clearly completed the conversation or asks to end it. "
+-                    "Provide one brief, natural closing sentence in the caller's language."
+-                ),
+-                "parameters": {
+-                    "type": "object",
+-                    "properties": {
+-                        "reason": {"type": "string"},
+-                        "closing_text": {"type": "string"},
+-                    },
+-                    "required": ["reason", "closing_text"],
+-                    "additionalProperties": False,
+-                },
+-            },
+-        },
+-    ]
+ 
+     def __init__(self, *, call_id: str, client=None):
+         super().__init__(name="plivo-groq-llm")
+@@ -255,26 +189,14 @@
+         self._messages = [{
+             "role": "system",
+             "content": (
+-                "You are Riya, a warm, professional Indian phone assistant. Speak like a thoughtful person "
+-                "on a real phone call: use everyday spoken Hindi, natural Indian Hinglish and common English "
+-                "terms where the caller does; avoid formal, literary or translated-sounding Hindi. Match the "
+-                "caller's established language and code-switch naturally. Keep each spoken turn to one or two "
+-                "short sentences, answer the actual question, and use ordinary punctuation to create natural "
+-                "pauses. Do not use lists, stage directions, filler repetition, or address the caller as 'sir'. "
+-                "Never invent facts, prices, dates, or commitments. If a callback is requested but its time is "
+-                "unclear, ask one short question and do not schedule it yet. Use schedule_callback only after "
+-                "the caller's intent and a specific time are clear. Use end_call only for a clear goodbye/end "
+-                "request or after a callback has been successfully scheduled; provide a short spoken closing. "
+-                "Do not end merely because the caller is silent or pauses. "
++                "You are Riya, a warm, professional voice assistant. Keep spoken replies concise, "
++                "natural, and relevant; never call the caller 'sir'. Match the caller's language, "
++                "including natural Hindi-English code-switching. Do not invent facts, prices, dates, "
++                "or commitments. Ask one concise clarification when needed. "
+                 f"The default voice language is {language}; follow the caller's language when clear."
+             ),
+         }]
+         self._response_task: Optional[asyncio.Task] = None
+-        self._schedule_callback_handler: Optional[Callable[..., Any]] = None
+-
+-    def configure_call_actions(self, *, schedule_callback_handler=None) -> None:
+-        """Attach per-call persistence behavior without changing adapter factory signatures."""
+-        self._schedule_callback_handler = schedule_callback_handler
+ 
+     def _fallback_response(self) -> str:
+         user_text = next(
+@@ -315,7 +237,6 @@
+         first_token_at = None
+         response_parts: list[str] = []
+         pending = ""
+-        streamed_tool_calls: dict[int, dict[str, Any]] = {}
+         stream = None
+         try:
+             request = dict(
+@@ -324,8 +245,6 @@
+                 stream=True,
+                 temperature=0.4,
+                 max_tokens=400,
+-                tools=self._CALL_ACTION_TOOLS,
+-                tool_choice="auto",
+             )
+             if self.model in self._GPT_OSS_REASONING_MODELS:
+                 # Groq's installed OpenAI-compatible SDK transports unsupported
+@@ -336,19 +255,6 @@
+                 if not chunk.choices:
+                     continue
+                 delta = chunk.choices[0].delta
+-                for tool_delta in getattr(delta, "tool_calls", None) or []:
+-                    index = int(getattr(tool_delta, "index", 0) or 0)
+-                    current = streamed_tool_calls.setdefault(
+-                        index,
+-                        {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+-                    )
+-                    current["id"] += str(getattr(tool_delta, "id", None) or "")
+-                    function_delta = getattr(tool_delta, "function", None)
+-                    if function_delta is not None:
+-                        current["function"]["name"] += str(getattr(function_delta, "name", None) or "")
+-                        current["function"]["arguments"] += str(
+-                            getattr(function_delta, "arguments", None) or ""
+-                        )
+                 text = getattr(delta, "content", None)
+                 if not text:
+                     continue
+@@ -368,18 +274,10 @@
+                     speech, pending = pending[:cut].strip(), pending[cut:].lstrip()
+                     if speech:
+                         await self.push_frame(TTSSpeakFrame(speech), direction)
+-            if pending.strip() and not streamed_tool_calls:
++            if pending.strip():
+                 await self.push_frame(TTSSpeakFrame(pending.strip()), direction)
+             response = "".join(response_parts).strip()
+-            if streamed_tool_calls:
+-                if response:
+-                    # Do not execute an action if the provider mixes spoken prose
+-                    # and a tool call in the same streamed response.
+-                    logger.warning("groq_llm_mixed_tool_response_rejected", call_id=self.call_id)
+-                    streamed_tool_calls.clear()
+-                else:
+-                    await self._handle_call_tool(streamed_tool_calls, direction)
+-            if response and not streamed_tool_calls:
++            if response:
+                 self._messages.append({"role": "assistant", "content": response})
+                 self._trim_history()
+             logger.info(
+@@ -411,89 +309,6 @@
+             if self._response_task is asyncio.current_task():
+                 self._response_task = None
+ 
+-    async def _handle_call_tool(self, tool_calls: dict[int, dict[str, Any]], direction: FrameDirection) -> None:
+-        """Validate one model-selected action, persist it through a server callback, then speak."""
+-        if len(tool_calls) != 1:
+-            logger.warning("groq_llm_multiple_call_actions_rejected", call_id=self.call_id)
+-            await self.push_frame(TTSSpeakFrame(self._fallback_response()), direction)
+-            return
+-        call = next(iter(tool_calls.values()))
+-        tool_id = call["id"]
+-        function = call["function"]
+-        name = function["name"]
+-        try:
+-            arguments = json.loads(function["arguments"] or "{}")
+-        except json.JSONDecodeError:
+-            logger.warning("groq_llm_call_action_arguments_invalid", call_id=self.call_id)
+-            await self.push_frame(TTSSpeakFrame(self._fallback_response()), direction)
+-            return
+-        if not isinstance(arguments, dict):
+-            logger.warning("groq_llm_call_action_arguments_invalid", call_id=self.call_id)
+-            await self.push_frame(TTSSpeakFrame(self._fallback_response()), direction)
+-            return
+-
+-        self._messages.append({
+-            "role": "assistant",
+-            "content": None,
+-            "tool_calls": [{
+-                "id": tool_id,
+-                "type": "function",
+-                "function": {"name": name, "arguments": json.dumps(arguments)},
+-            }],
+-        })
+-
+-        if name == "schedule_callback":
+-            handler = self._schedule_callback_handler
+-            if not callable(handler):
+-                result = {"scheduled": False, "reason": "callback handler unavailable"}
+-            else:
+-                try:
+-                    result = await handler(
+-                        callback_at_iso=arguments.get("callback_at_iso", ""),
+-                        reason=arguments.get("reason", ""),
+-                    )
+-                except Exception as exc:
+-                    logger.error(
+-                        "plivo_callback_schedule_failed",
+-                        call_id=self.call_id,
+-                        error_type=type(exc).__name__,
+-                    )
+-                    result = {"scheduled": False, "reason": "callback scheduling failed"}
+-            self._messages.append({"role": "tool", "tool_call_id": tool_id, "content": json.dumps(result)})
+-            if result.get("scheduled") is True:
+-                text = str(arguments.get("spoken_confirmation", "")).strip()
+-                if not text:
+-                    text = "Thank you. I will call you back at the agreed time."
+-                self._messages.append({"role": "assistant", "content": text})
+-                await self.push_frame(TTSSpeakFrame(text), direction)
+-                await self.push_frame(PlivoHangupRequestedFrame(reason="callback_scheduled"), direction)
+-                logger.info("plivo_callback_scheduled_by_conversation", call_id=self.call_id)
+-            else:
+-                text = str(arguments.get("unavailable_text", "")).strip()
+-                if not text:
+-                    text = "I could not arrange that callback just now. Would you like to try another time?"
+-                self._messages.append({"role": "assistant", "content": text})
+-                await self.push_frame(TTSSpeakFrame(text), direction)
+-            self._trim_history()
+-            return
+-
+-        if name == "end_call":
+-            text = str(arguments.get("closing_text", "")).strip()
+-            if not text:
+-                logger.warning("groq_llm_end_call_missing_closing_text", call_id=self.call_id)
+-                await self.push_frame(TTSSpeakFrame(self._fallback_response()), direction)
+-                return
+-            self._messages.append({"role": "tool", "tool_call_id": tool_id, "content": "closing"})
+-            self._messages.append({"role": "assistant", "content": text})
+-            await self.push_frame(TTSSpeakFrame(text), direction)
+-            await self.push_frame(PlivoHangupRequestedFrame(reason="conversation_complete"), direction)
+-            logger.info("plivo_conversation_end_selected", call_id=self.call_id)
+-            self._trim_history()
+-            return
+-
+-        logger.warning("groq_llm_unknown_call_action_rejected", call_id=self.call_id)
+-        await self.push_frame(TTSSpeakFrame(self._fallback_response()), direction)
+-
+     @staticmethod
+     def _speech_chunk_boundary(text: str) -> Optional[int]:
+         """Prefer sentence punctuation; otherwise flush a bounded phrase at a word edge."""
+--- a/apps/api/app/providers/telephony/plivo.py
++++ b/apps/api/app/providers/telephony/plivo.py
+@@ -11,9 +11,7 @@
+     "completed": "completed", "busy": "busy", "failed": "failed", "no-answer": "no_answer",
+ }
+ 
+-# Keep the PSTN leg open long enough for a real conversation. Pipecat's
+-# 60-second idle warning is observability only; it is not the call duration.
+-MAX_CALL_DURATION_SECONDS = 3600
++MAX_CALL_DURATION_SECONDS = 60
+ 
+ 
+ class PlivoTelephonyProvider(TelephonyProvider):
+--- a/apps/api/tests/test_plivo_stream.py
++++ b/apps/api/tests/test_plivo_stream.py
+@@ -18,7 +18,6 @@
+     EndFrame,
+     InputAudioRawFrame,
+     InterruptionFrame,
+-    TTSStoppedFrame,
+     TTSAudioRawFrame,
+     TTSSpeakFrame,
+     TranscriptionFrame,
+@@ -33,8 +32,6 @@
+ from app.models.enums import CallStatus
+ from app.voice_pipeline.plivo_stream import (
+     PiperPipecatTTSService,
+-    PlivoCallActionProcessor,
+-    PlivoHangupRequestedFrame,
+     MockLLMProcessor,
+     MockSTTProcessor,
+     CallTranscriptCaptureProcessor,
+@@ -73,145 +70,6 @@
+     assert stream.text == plivo_routes.build_plivo_stream_websocket_url(call_id)
+     assert stream.text.startswith("wss://voice.example.test/api/v1/plivo/stream/")
+     assert f"sig=" in stream.text
+-
+-
+-@pytest.mark.asyncio
+-async def test_model_hangup_action_waits_for_tts_stopped_frame():
+-    hangup = AsyncMock()
+-    processor = PlivoCallActionProcessor(call_id="call-1", hangup_handler=hangup)
+-    processor.push_frame = AsyncMock()
+-
+-    await processor.process_frame(
+-        PlivoHangupRequestedFrame(reason="conversation_complete"),
+-        FrameDirection.DOWNSTREAM,
+-    )
+-    hangup.assert_not_awaited()
+-
+-    stopped = TTSStoppedFrame(context_id="closing")
+-    await processor.process_frame(stopped, FrameDirection.DOWNSTREAM)
+-
+-    hangup.assert_awaited_once_with("conversation_complete")
+-    processor.push_frame.assert_awaited_once_with(stopped, FrameDirection.DOWNSTREAM)
+-
+-
+-@pytest.mark.asyncio
+-async def test_post_call_two_sided_enqueue_is_idempotent_and_skips_empty_transcripts(monkeypatch):
+-    call_id = uuid.uuid4()
+-    call = SimpleNamespace(id=call_id, status=CallStatus.COMPLETED.value)
+-    event = SimpleNamespace(payload_json=json.dumps([
+-        {"speaker": "customer", "text": "Can you call tomorrow?", "started_at_ms": 100},
+-        {"speaker": "ai", "text": "Certainly.", "started_at_ms": 200},
+-    ]))
+-
+-    class FakeDB:
+-        async def __aenter__(self):
+-            self.responses = []
+-            call_result = MagicMock()
+-            call_result.scalar_one_or_none.return_value = call
+-            event_result = MagicMock()
+-            event_result.scalars.return_value.first.return_value = event
+-            analysis_result = MagicMock()
+-            analysis_result.scalar_one_or_none.return_value = None
+-            self.responses = [call_result, event_result, analysis_result]
+-            return self
+-
+-        async def __aexit__(self, *_args):
+-            return False
+-
+-        async def execute(self, _query):
+-            return self.responses.pop(0)
+-
+-    class FakeRedis:
+-        def __init__(self):
+-            self.keys = set()
+-
+-        async def set(self, key, _value, *, ex, nx):
+-            assert ex == 24 * 60 * 60 and nx is True
+-            if key in self.keys:
+-                return None
+-            self.keys.add(key)
+-            return True
+-
+-        async def delete(self, key):
+-            self.keys.discard(key)
+-
+-    fake_redis = FakeRedis()
+-    monkeypatch.setattr(plivo_routes, "AsyncSessionLocal", FakeDB)
+-    import app.core.redis as redis_module
+-    monkeypatch.setattr(redis_module, "get_redis", lambda: fake_redis)
+-    from app.workers import tasks as worker_tasks
+-    enqueue = MagicMock()
+-    monkeypatch.setattr(worker_tasks.process_plivo_post_call_pipeline, "delay", enqueue)
+-
+-    assert await plivo_routes._enqueue_plivo_post_call_if_ready(call_id) is True
+-    assert await plivo_routes._enqueue_plivo_post_call_if_ready(call_id) is False
+-    enqueue.assert_called_once_with(str(call_id))
+-
+-    event.payload_json = "[]"
+-    assert await plivo_routes._enqueue_plivo_post_call_if_ready(call_id) is False
+-    enqueue.assert_called_once_with(str(call_id))
+-
+-
+-@pytest.mark.asyncio
+-async def test_structured_callback_action_persists_call_scoped_callback(monkeypatch):
+-    call_id = uuid.uuid4()
+-    lead_id = uuid.uuid4()
+-    tenant_id = uuid.uuid4()
+-    call = SimpleNamespace(
+-        id=call_id,
+-        tenant_id=tenant_id,
+-        lead_id=lead_id,
+-        telephony_provider="plivo",
+-        status=CallStatus.IN_PROGRESS.value,
+-    )
+-    rules = SimpleNamespace(callback_enabled=True, timezone="Asia/Kolkata")
+-    call_state = SimpleNamespace(callback_at=None, calling_status="calling")
+-    call_result = MagicMock()
+-    call_result.scalar_one_or_none.return_value = call
+-    rules_result = MagicMock()
+-    rules_result.scalar_one_or_none.return_value = rules
+-    state_result = MagicMock()
+-    state_result.scalar_one_or_none.return_value = call_state
+-    existing_result = MagicMock()
+-    existing_result.scalars.return_value.first.return_value = None
+-
+-    class FakeDB:
+-        def __init__(self):
+-            self.responses = [call_result, rules_result, state_result, existing_result]
+-            self.added = []
+-            self.commit = AsyncMock()
+-
+-        async def __aenter__(self):
+-            return self
+-
+-        async def __aexit__(self, *_args):
+-            return False
+-
+-        async def execute(self, _query):
+-            return self.responses.pop(0)
+-
+-        def add(self, value):
+-            self.added.append(value)
+-
+-    db = FakeDB()
+-    monkeypatch.setattr(plivo_routes, "AsyncSessionLocal", lambda: db)
+-
+-    result = await plivo_routes._schedule_plivo_callback(
+-        str(call_id),
+-        callback_at_iso="2026-12-01T15:30:00+05:30",
+-        reason="caller requested later contact",
+-    )
+-
+-    assert result["scheduled"] is True
+-    assert len(db.added) == 1
+-    callback = db.added[0]
+-    assert callback.call_id == call_id
+-    assert callback.lead_id == lead_id
+-    assert callback.tenant_id == tenant_id
+-    assert callback.callback_at.isoformat() == "2026-12-01T10:00:00+00:00"
+-    assert call_state.callback_at == callback.callback_at
+-    assert call_state.calling_status == "callback_scheduled"
+-    db.commit.assert_awaited_once()
+ 
+ 
+ def test_generated_stream_url_signature_verifies_and_tampering_fails(monkeypatch):
+--- a/apps/api/tests/test_groq_adapters.py
++++ b/apps/api/tests/test_groq_adapters.py
+@@ -22,7 +22,6 @@
+ from app.providers.voice import groq_adapters
+ from app.voice_pipeline.vad import VADEvent
+ from app.voice_pipeline import vad as vad_module
+-from app.voice_pipeline.plivo_stream import PlivoHangupRequestedFrame
+ 
+ 
+ def test_groq_llm_model_default_and_override(monkeypatch):
+@@ -290,93 +289,6 @@
+ 
+ 
+ @pytest.mark.asyncio
+-async def test_groq_llm_uses_structured_callback_intent_and_closes_after_confirmation():
+-    arguments = (
+-        '{"callback_at_iso":"2026-12-01T15:30:00+05:30",'
+-        '"reason":"caller busy","spoken_confirmation":"Theek hai, main uss waqt call karungi.",'
+-        '"unavailable_text":"Abhi callback arrange nahi hua."}'
+-    )
+-
+-    class ToolStream:
+-        def __aiter__(self):
+-            async def generate():
+-                yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(
+-                    content=None,
+-                    tool_calls=[SimpleNamespace(
+-                        index=0,
+-                        id="tool-callback-1",
+-                        function=SimpleNamespace(name="schedule_callback", arguments=arguments),
+-                    )],
+-                ))])
+-            return generate()
+-
+-        async def close(self):
+-            return None
+-
+-    create = AsyncMock(return_value=ToolStream())
+-    client = SimpleNamespace(
+-        chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+-        close=AsyncMock(),
+-    )
+-    schedule = AsyncMock(return_value={"scheduled": True})
+-    llm = GroqStreamingLLMProcessor(call_id="callback-call", client=client)
+-    llm.configure_call_actions(schedule_callback_handler=schedule)
+-    llm._messages.append({"role": "user", "content": "I am busy, call me tomorrow afternoon."})
+-    llm.push_frame = AsyncMock()
+-
+-    await llm._stream_response(FrameDirection.DOWNSTREAM)
+-
+-    assert create.await_args.kwargs["tool_choice"] == "auto"
+-    assert {tool["function"]["name"] for tool in create.await_args.kwargs["tools"]} == {
+-        "schedule_callback", "end_call"
+-    }
+-    schedule.assert_awaited_once_with(
+-        callback_at_iso="2026-12-01T15:30:00+05:30",
+-        reason="caller busy",
+-    )
+-    frames = [call.args[0] for call in llm.push_frame.await_args_list]
+-    assert isinstance(frames[0], TTSSpeakFrame)
+-    assert frames[0].text == "Theek hai, main uss waqt call karungi."
+-    assert isinstance(frames[1], PlivoHangupRequestedFrame)
+-    assert llm._messages[-1]["content"] == frames[0].text
+-
+-
+-@pytest.mark.asyncio
+-async def test_groq_llm_end_call_is_model_selected_and_emits_closing_then_hangup_marker():
+-    arguments = '{"reason":"caller is finished","closing_text":"Dhanyavaad, aapse baat karke achha laga."}'
+-
+-    class ToolStream:
+-        def __aiter__(self):
+-            async def generate():
+-                yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(
+-                    content=None,
+-                    tool_calls=[SimpleNamespace(
+-                        index=0,
+-                        id="tool-end-1",
+-                        function=SimpleNamespace(name="end_call", arguments=arguments),
+-                    )],
+-                ))])
+-            return generate()
+-
+-        async def close(self):
+-            return None
+-
+-    client = SimpleNamespace(
+-        chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(return_value=ToolStream()))),
+-        close=AsyncMock(),
+-    )
+-    llm = GroqStreamingLLMProcessor(call_id="end-call", client=client)
+-    llm.push_frame = AsyncMock()
+-
+-    await llm._stream_response(FrameDirection.DOWNSTREAM)
+-
+-    frames = [call.args[0] for call in llm.push_frame.await_args_list]
+-    assert isinstance(frames[0], TTSSpeakFrame)
+-    assert frames[0].text == "Dhanyavaad, aapse baat karke achha laga."
+-    assert isinstance(frames[1], PlivoHangupRequestedFrame)
+-
+-
+-@pytest.mark.asyncio
+ async def test_groq_llm_omits_reasoning_parameters_for_non_reasoning_model(monkeypatch):
+     monkeypatch.setattr(groq_adapters.settings, "GROQ_MODEL", "vendor/non-reasoning-model")
+     stream = FakeChatStream(["Hello!"])
+--- a/apps/api/tests/test_plivo.py
++++ b/apps/api/tests/test_plivo.py
+@@ -442,7 +442,7 @@
+             assert "hangup_method" in payload
+             assert payload["answer_method"] == "POST"
+             assert payload["hangup_method"] == "POST"
+-            assert payload["time_limit"] == 3600
++            assert payload["time_limit"] == 60
+             assert "/api/v1/plivo/xml/" in payload["answer_url"]
+             assert "/api/v1/plivo/status/" in payload["hangup_url"]
+             assert "sig=" in payload["answer_url"]
+--- a/apps/api/tests/test_call_execution_reliability_unit.py
++++ b/apps/api/tests/test_call_execution_reliability_unit.py
+@@ -151,8 +151,9 @@
+         job.error = None
+     finalize_mock = AsyncMock(side_effect=finalize)
+     monkeypatch.setattr(call_service, "finalize_call", finalize_mock)
+-    enqueue_ready = AsyncMock(return_value=True)
+-    monkeypatch.setattr(plivo_routes, "_enqueue_plivo_post_call_if_ready", enqueue_ready)
++    from app.workers import tasks as worker_tasks
++    enqueue = MagicMock()
++    monkeypatch.setattr(worker_tasks.process_plivo_post_call_pipeline, "delay", enqueue)
+ 
+     body = b"CallStatus=completed&Duration=14"
+ 
+@@ -182,7 +183,7 @@
+     assert call.status == CallStatus.COMPLETED.value
+     assert job.status == "completed" and job.error is None
+     db.commit.assert_awaited_once()
+-    enqueue_ready.assert_awaited_once_with(call_id)
++    enqueue.assert_called_once_with(str(call_id))
+ 
+ 
+ @pytest.mark.asyncio

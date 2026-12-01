@@ -54,7 +54,9 @@ async def apply_dnc_state(db: AsyncSession, tenant_id: uuid.UUID, lead: Lead, ca
             select(CallJob).where(
                 CallJob.lead_id == lead.id,
                 CallJob.status.in_([CallJobStatus.PENDING.value, CallJobStatus.LOCKED.value,
-                                     CallJobStatus.DISPATCHED.value]),
+                                     CallJobStatus.DISPATCHED.value, CallJobStatus.TESTING_RESERVED.value,
+                                     CallJobStatus.TESTING_PENDING.value, CallJobStatus.TESTING_LOCKED.value,
+                                     CallJobStatus.TESTING_DISPATCHED.value]),
             )
         )
         cancelled = 0

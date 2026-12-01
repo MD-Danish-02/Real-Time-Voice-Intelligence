@@ -10,6 +10,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsndfile1 \
     && rm -rf /var/lib/apt/lists/*
 
+# Bundle the pinned Piper voice assets so calls never download models at runtime.
+RUN mkdir -p /opt/piper/voices \
+    && for voice in hi_IN-priyamvada-medium en_GB-aru-medium; do \
+        case "$voice" in \
+          hi_IN-priyamvada-medium) voice_path="hi/hi_IN/priyamvada/medium" ;; \
+          en_GB-aru-medium) voice_path="en/en_GB/aru/medium" ;; \
+        esac; \
+        curl -fsSL "https://huggingface.co/rhasspy/piper-voices/resolve/main/${voice_path}/${voice}.onnx" -o "/opt/piper/voices/${voice}.onnx"; \
+        curl -fsSL "https://huggingface.co/rhasspy/piper-voices/resolve/main/${voice_path}/${voice}.onnx.json" -o "/opt/piper/voices/${voice}.onnx.json"; \
+    done \
+    && chown -R root:root /opt/piper/voices \
+    && chmod -R a-w /opt/piper/voices
+
 COPY requirements.txt requirements-voice.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 # Install voice runtime packages; install CPU-optimized torch/torchaudio to avoid multi-gigabyte CUDA bloat on CPU hosts
@@ -23,5 +36,5 @@ COPY tests/ ./tests/
 RUN useradd -m app && chown -R app /app
 USER app
 
-EXPOSE 8000 10000-10020/udp
+EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

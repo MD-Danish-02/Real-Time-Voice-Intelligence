@@ -10,6 +10,7 @@ celery_app.conf.update(
     beat_schedule={
         "poll-crm-reconciliation": {"task": "app.workers.tasks.reconcile_all_crms", "schedule": 300.0},
         "dispatch-due-call-jobs": {"task": "app.workers.tasks.dispatch_due_call_jobs", "schedule": 15.0},
+        "reconcile-stale-plivo-calls": {"task": "app.workers.tasks.reconcile_stale_plivo_calls", "schedule": 120.0},
         "enqueue-due-callbacks": {"task": "app.workers.tasks.enqueue_due_callbacks", "schedule": 60.0},
     },
 )

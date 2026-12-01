@@ -11,6 +11,8 @@ import type {
   ColumnMapping,
   CRMConnection,
   CRMConnectResult,
+  CallCallback,
+  CRMSyncJob,
   CRMProviderName,
   ImportConfirmResponse,
   ImportPreviewResponse,
@@ -202,6 +204,9 @@ export const crmApi = {
     const result = await apiFetch<Record<string, unknown>[]>('/api/v1/crm/connections');
     return result.ok ? { ok: true, data: result.data.map(normalizeConnection) } : result;
   },
+  syncHistory(): Promise<ApiResult<CRMSyncJob[]>> {
+    return apiFetch<CRMSyncJob[]>('/api/v1/crm/sync-history');
+  },
   connect(provider: string, config?: Record<string, unknown>): Promise<ApiResult<CRMConnectResult>> {
     const slug = providerSlug(provider);
     if (!slug) return Promise.resolve({ ok: false, error: `${provider} is not supported by the configured CRM provider.` });
@@ -390,6 +395,17 @@ export const callsApi = {
     return apiFetch<Page<Call>>(`/api/v1/calls?page=${page}&page_size=${pageSize}`);
   },
   detail(id: string): Promise<ApiResult<CallDetail>> { return apiFetch<CallDetail>(`/api/v1/calls/${id}`); },
+};
+
+export const callbacksApi = {
+  list(): Promise<ApiResult<CallCallback[]>> {
+    return apiFetch<CallCallback[]>('/api/v1/callbacks');
+  },
+  update(id: string, payload: Partial<Pick<CallCallback, 'callback_at' | 'reason' | 'status'>>): Promise<ApiResult<CallCallback>> {
+    return apiFetch<CallCallback>(`/api/v1/callbacks/${encodeURIComponent(id)}`, {
+      method: 'PATCH', body: JSON.stringify(payload),
+    });
+  },
 };
 
 export const meetingsApi = {

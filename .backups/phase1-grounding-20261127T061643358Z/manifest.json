@@ -1,0 +1,19 @@
+﻿{
+    "created_utc":  "2026-11-27T06:16:43.5929350Z",
+    "repository_root":  ".",
+    "files":  [
+                  {
+                      "existed":  true,
+                      "sha256_original":  "8679C0CB3A6989F46BBB0C17704CF8A24F843127F418A5A93BEBEF08F69B0FE8",
+                      "original_path":  "apps/api/app/api/v1/plivo.py",
+                      "backup_path":  "originals/apps/api/app/api/v1/plivo.py"
+                  }
+              ],
+    "created_files":  [
+                          {
+                              "path":  "apps/api/tests_isolated/test_plivo_grounding.py",
+                              "sha256_after_creation":  "750B6338ADDB4CEB3CD0528639DBAB4ECDC98EEA5B2B1933B4B1D674ECCC6EA8",
+                              "created_by_this_change":  true
+                          }
+                      ]
+}

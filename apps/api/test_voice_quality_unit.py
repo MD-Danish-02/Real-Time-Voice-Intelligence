@@ -3,8 +3,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from app.core.config import settings
-from app.providers.voice.tts.kokoro import KokoroTTSProvider
+from app.providers.voice.tts.piper import voice_id_for_language
+from app.voice_pipeline.plivo_stream import PiperPipecatTTSService
 from app.voice_pipeline.orchestrator import VoiceCallOrchestrator
 from app.providers.voice.llm.base import LLMResponse, LLMMetrics, ToolCall
 from app.providers.voice.stt.base import GroqWhisperSTTProvider, TranscriptionResult
@@ -12,21 +12,21 @@ from app.voice_pipeline.vad import SileroVADDetector
 import asyncio
 
 
-def test_hindi_and_english_speed_settings_are_independent():
-    provider = KokoroTTSProvider()
-    assert provider.language_speeds == {"hi": settings.KOKORO_HINDI_SPEED, "en": settings.KOKORO_ENGLISH_SPEED}
-    assert provider.language_speeds == {"hi": 1.15, "en": 1.0}
+def test_hindi_and_english_piper_models_are_configured_independently():
+    assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
+    assert voice_id_for_language("en") == "en_GB-aru-medium"
 
 
 def test_voice_and_language_mapping():
-    provider = KokoroTTSProvider()
-    assert provider._resolve_lang_and_voice("hi", None) == ("hi", "hf_alpha")
-    assert provider._resolve_lang_and_voice("en", None) == ("en-us", "af_heart")
+    assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
+    assert voice_id_for_language("en") == "en_GB-aru-medium"
     assert GroqWhisperSTTProvider(language="hi").language == "hi"
     assert GroqWhisperSTTProvider(language="en").language == "en"
-    assert KokoroTTSProvider._clause_language("We provide API integration.") == "en"
-    assert KokoroTTSProvider._clause_language("हम API integration करते हैं।") == "hi"
-    assert KokoroTTSProvider._clause_language("aap kaise hain") == "hi"
+    service = object.__new__(PiperPipecatTTSService)
+    service.language = "hi"
+    assert service._voice_key_for_text("We provide API integration.") == "en"
+    assert service._voice_key_for_text("हम API integration करते हैं।") == "hi"
+    assert service._voice_key_for_text("aap kaise hain") == "hi"
 
 
 def test_auto_language_switching_and_ambiguous_acknowledgements():
@@ -51,27 +51,11 @@ def test_action_turns_keep_tools_while_regular_questions_can_stream():
 
 
 def test_hinglish_tts_routes_whole_clauses_in_order():
-    class Engine:
-        def __init__(self):
-            self.calls = []
-
-        def synthesize_clause(self, clause, voice, lang, speed):
-            self.calls.append((clause, voice, lang, speed))
-            return bytes([len(self.calls), 0])
-
-    async def run():
-        provider = KokoroTTSProvider()
-        engine = Engine()
-        provider._get_engine = lambda: engine
-        chunks = [chunk async for chunk in provider.synthesize_stream(
-            text="नमस्ते। We provide AI automation.", language="hinglish"
-        )]
-        assert [call[2] for call in engine.calls] == ["hi", "en-us"]
-        assert [call[1] for call in engine.calls] == ["hf_alpha", "af_heart"]
-        assert len(chunks) == 2
-        assert chunks == [b"\x01\x00", b"\x02\x00"]
-
-    asyncio.run(run())
+    service = object.__new__(PiperPipecatTTSService)
+    service.language = "hinglish"
+    assert service._voice_key_for_text("नमस्ते, आपका स्वागत है।") == "hi"
+    assert service._voice_key_for_text("We provide AI automation.") == "en"
+    assert service._voice_key_for_text("Aap kaise hain, main Riya hoon.") == "hi"
 
 
 def test_llm_phrase_stream_starts_audio_before_response_finishes():

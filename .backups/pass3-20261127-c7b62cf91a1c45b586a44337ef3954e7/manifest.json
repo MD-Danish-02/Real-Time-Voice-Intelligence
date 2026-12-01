@@ -1,0 +1,26 @@
+{
+  "created_utc": "2026-11-27T11:11:43.4319535Z",
+  "original_files": [
+    {
+      "relative_path": "apps/api/app/voice_pipeline/plivo_stream.py",
+      "backup_relative_path": "apps/api/app/voice_pipeline/plivo_stream.py",
+      "sha256": "4341ad2696c7750960c37e9510ba470df473cda3fc7b923254eaf5bab1db176d"
+    },
+    {
+      "relative_path": "scripts/smoke_piper_wav.py",
+      "backup_relative_path": "scripts/smoke_piper_wav.py",
+      "sha256": "69ed4649b04722cd3258b295898d895de58522a446b51cdc8d28392ee026926c"
+    },
+    {
+      "relative_path": "apps/api/tests_isolated/test_voice_normalization.py",
+      "backup_relative_path": "apps/api/tests_isolated/test_voice_normalization.py",
+      "sha256": "775b8c67a72369fa65a774e15536ee724ce82262c2d55df92fc9f8004e4aa6f9"
+    },
+    {
+      "relative_path": ".gitignore",
+      "backup_relative_path": ".gitignore",
+      "sha256": "d7bf82b4b8a172db822d6851fe0e4e0c5c02f215c9fe0fe42fe88cb004bd637c"
+    }
+  ],
+  "created_files": []
+}

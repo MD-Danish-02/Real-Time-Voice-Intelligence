@@ -5,7 +5,7 @@ Tests:
   -> Real Silero VAD (Speech Start & End)
   -> Real Groq Whisper STT (transcribes real user speech)
   -> Real Groq LLM (generates conversational business reply)
-  -> Real Kokoro Neural TTS (synthesizes 16kHz PCM16 audio chunks)
+  -> Piper TTS (synthesizes 16kHz PCM16 audio chunks)
   -> Audio Out callback
   -> 3 Complete conversational turns
   -> Barge-in / Interruption handling
@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(ROOT_DIR, "apps", "api"))
 from app.core.config import settings
 from app.voice_pipeline.session import create_live_voice_session
 
-AUDIO_DIR = os.path.join(ROOT_DIR, "artifacts", "kokoro_audio")
+AUDIO_DIR = os.path.join(ROOT_DIR, "artifacts", "piper_audio")
 
 def load_wav_pcm16(filename: str) -> bytes:
     path = os.path.join(AUDIO_DIR, filename)
@@ -41,7 +41,7 @@ async def run_e2e_pipeline_test():
 
     print(f"Configured STT Mode: {settings.STT_PROVIDER_MODE}")
     print(f"Configured LLM Mode: {settings.LLM_PROVIDER_MODE} (Model: {settings.GROQ_MODEL})")
-    print(f"Configured TTS Mode: {settings.TTS_PROVIDER_MODE} (Voice: {settings.KOKORO_VOICE_ID})")
+    print(f"Configured TTS Mode: {settings.TTS_PROVIDER_NAME} (Hindi: {settings.PIPER_HINDI_VOICE}; English: {settings.PIPER_ENGLISH_VOICE})")
 
     # Assert no mock providers
     assert settings.STT_PROVIDER_MODE != "mock", "STT cannot be mock"

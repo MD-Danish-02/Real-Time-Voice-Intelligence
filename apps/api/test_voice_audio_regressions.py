@@ -11,7 +11,7 @@ import pytest
 
 from app.providers.voice.stt.base import GroqWhisperSTTProvider
 from app.providers.voice.llm.base import GroqLLMProvider
-from app.providers.voice.tts.kokoro import KokoroTTSProvider, resample_to_16k_pcm16_mono
+from app.providers.voice.tts.piper import resample_pcm16, voice_id_for_language
 from app.voice_pipeline.vad import SileroVADDetector
 
 
@@ -87,16 +87,12 @@ def test_digital_silence_is_skipped_but_no_short_duration_floor():
     assert max(map(abs, samples)) > 1000
 
 
-def test_kokoro_24khz_resampling_count_and_language_specific_voices():
-    import numpy as np
-
-    pcm = resample_to_16k_pcm16_mono(np.ones(2400, dtype=np.float32) * 0.25)
-    assert len(pcm) == 1600 * 2
-    provider = KokoroTTSProvider()
-    assert provider._resolve_lang_and_voice("hi", None) == ("hi", "hf_alpha")
-    assert provider._resolve_lang_and_voice("en", None) == ("en-us", "af_heart")
-    assert provider.language_speeds["hi"] == 1.15
-    assert provider.language_speeds["en"] == 1.0
+def test_piper_22khz_resampling_and_configured_language_voice_mapping():
+    pcm_22khz = struct.pack("<4410h", *([1000] * 4410))
+    pcm_16khz = resample_pcm16(pcm_22khz, 22050, 16000)
+    assert len(pcm_16khz) == 3200 * 2
+    assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
+    assert voice_id_for_language("en") == "en_GB-aru-medium"
 
 
 def test_vad_status_names_the_runtime_or_fallback():

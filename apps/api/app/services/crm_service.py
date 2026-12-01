@@ -48,6 +48,20 @@ def normalize_phone(raw_phone: Optional[str]) -> Optional[str]:
     return f"+{digits}"
 
 
+def _crm_status_update_may_trigger_first_call(
+    *, created: bool, previous_status: Optional[str], current_status: Optional[str], call_state: LeadCallState
+) -> bool:
+    """Only a status transition on a never-called, idle lead can re-enter auto-call."""
+    return bool(
+        not created
+        and current_status
+        and previous_status != current_status
+        and call_state.attempt_count == 0
+        and call_state.last_call_id is None
+        and call_state.calling_status == CallingStatus.NOT_CALLED.value
+    )
+
+
 async def get_connection(db: AsyncSession, tenant_id: uuid.UUID, provider: str) -> Optional[CRMConnection]:
     result = await db.execute(
         select(CRMConnection).where(CRMConnection.tenant_id == tenant_id, CRMConnection.provider == provider)
@@ -149,6 +163,21 @@ async def _upsert_lead(db: AsyncSession, tenant_id: uuid.UUID, connection: CRMCo
         )
     )
     lead = result.scalar_one_or_none()
+    # Google Sheets formerly keyed rows by position. When upgrading those
+    # records to a stable external-ID/phone key, reconcile only an unambiguous
+    # same-provider phone match rather than creating a duplicate lead.
+    if lead is None and connection.provider == "google_sheets" and normalized.phone:
+        phone_match = await db.execute(
+            select(Lead).where(
+                Lead.tenant_id == tenant_id,
+                Lead.crm_provider == connection.provider,
+                Lead.normalized_phone == normalize_phone(normalized.phone),
+            ).limit(2)
+        )
+        matches = phone_match.scalars().all()
+        if len(matches) == 1:
+            lead = matches[0]
+            lead.provider_lead_id = normalized.provider_lead_id
     created = lead is None
     if lead is None:
         lead = Lead(
@@ -156,6 +185,8 @@ async def _upsert_lead(db: AsyncSession, tenant_id: uuid.UUID, connection: CRMCo
             provider_lead_id=normalized.provider_lead_id,
         )
         db.add(lead)
+
+    prior_crm_status = lead.crm_status
 
     lead.name = normalized.name
     lead.phone = normalized.phone
@@ -186,6 +217,23 @@ async def _upsert_lead(db: AsyncSession, tenant_id: uuid.UUID, connection: CRMCo
             resource_id=str(lead.id),
             success=False,
             detail="outbox:pending lead.created automation",
+        ))
+    elif _crm_status_update_may_trigger_first_call(
+        created=created,
+        previous_status=prior_crm_status,
+        current_status=normalized.crm_status,
+        call_state=call_state,
+    ):
+        # A first transition in CRM status may make a never-called lead eligible.
+        # Call history and active state prevent updates from redialing existing
+        # active/completed calls; the eligibility engine remains authoritative.
+        db.add(AutomationRunLog(
+            tenant_id=tenant_id,
+            trigger_event="lead.updated",
+            resource_type="lead",
+            resource_id=str(lead.id),
+            success=False,
+            detail="outbox:pending CRM eligibility update automation",
         ))
     await apply_dnc_state(db, tenant_id, lead, call_state)
     return lead, created

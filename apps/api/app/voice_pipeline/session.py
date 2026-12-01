@@ -1,12 +1,4 @@
-"""
-Unified Voice Call Session.
-Drives the real-time AI conversation path:
-Audio In -> Silero VAD -> faster-whisper STT -> Groq LLM -> Chatterbox TTS -> Audio Out.
-
-Shared identically by:
-1. Asterisk ARI phone calls (via RTP media bridge)
-2. Local Voice Test Mode (via WebSocket / local audio)
-"""
+"""Local browser voice-test session. Plivo calls use ``plivo_stream.py``."""
 import asyncio
 import hashlib
 import time
@@ -33,10 +25,7 @@ logger = get_logger("voice.session")
 
 
 class LiveVoiceSession:
-    """
-    Manages an active real-time conversational voice turn session.
-    Provides streaming audio I/O, barge-in, tool calls, and event publishing.
-    """
+    """Local browser voice-test session; Plivo calls use ``plivo_stream.py``."""
 
     def __init__(
         self,
@@ -78,7 +67,7 @@ class LiveVoiceSession:
 
     def feed_input_audio(self, pcm_bytes: bytes) -> None:
         """
-        Receives incoming 16kHz PCM16 audio (from RTP or WebSocket).
+        Receives incoming 16kHz PCM16 audio from the local browser test transport.
         Processes through Silero VAD. Handles barge-in and turn dispatch.
         """
         if not self._active:
@@ -118,7 +107,7 @@ class LiveVoiceSession:
                         logger.info("barge_in_detected", call_id=self.call_id)
                         if self._interrupt_transport_playback is not None:
                             try:
-                                # The RTP transport callback also invalidates the
+                                # The transport callback also invalidates the
                                 # orchestrator generation and drains queued audio.
                                 self._interrupt_transport_playback()
                             except Exception as exc:
@@ -353,11 +342,29 @@ async def create_live_voice_session(
         await publish_event(tenant_id, ev_type, payload)
 
     async def _on_audio_chunk(chunk: bytes) -> None:
-        if on_audio_out and chunk:
-            if asyncio.iscoroutinefunction(on_audio_out):
-                await on_audio_out(chunk)
-            else:
-                on_audio_out(chunk)
+        nonlocal first_audio_callback_logged
+        active_session = session_ref.get("session")
+        forwarded = False
+        try:
+            if on_audio_out and chunk:
+                if asyncio.iscoroutinefunction(on_audio_out):
+                    await on_audio_out(chunk)
+                else:
+                    on_audio_out(chunk)
+                forwarded = True
+        finally:
+            if not first_audio_callback_logged:
+                logger.info(
+                    "live_session_first_audio_chunk_received",
+                    call_id=call_id,
+                    received_pcm_bytes=len(chunk),
+                    session_active=bool(active_session and active_session._active),
+                    audio_forwarded_to_on_audio_out=forwarded,
+                )
+                first_audio_callback_logged = True
+
+    session_ref: dict[str, LiveVoiceSession] = {}
+    first_audio_callback_logged = False
 
     orchestrator = VoiceCallOrchestrator(
         stt=stt,
@@ -370,7 +377,7 @@ async def create_live_voice_session(
         on_audio_chunk=_on_audio_chunk,
     )
 
-    return LiveVoiceSession(
+    voice_session = LiveVoiceSession(
         call_id=call_id,
         tenant_id=tenant_id,
         orchestrator=orchestrator,
@@ -378,3 +385,5 @@ async def create_live_voice_session(
         on_audio_out=on_audio_out,
         on_control=on_control,
     )
+    session_ref["session"] = voice_session
+    return voice_session

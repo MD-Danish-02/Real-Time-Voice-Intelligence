@@ -75,6 +75,15 @@ class CallJobStatus(str, enum.Enum):
     PENDING = "pending"
     LOCKED = "locked"
     DISPATCHED = "dispatched"
+    # Direct-call idempotency reservation used only when the explicit
+    # non-production active-call-lock testing bypass is enabled. This is not
+    # a Celery queue state and is intentionally outside the active-job index.
+    TESTING_RESERVED = "testing_reserved"
+    # Non-production queue leases are separately claimable by Celery only
+    # while the same explicit testing bypass is enabled.
+    TESTING_PENDING = "testing_pending"
+    TESTING_LOCKED = "testing_locked"
+    TESTING_DISPATCHED = "testing_dispatched"
     COMPLETED = "completed"
     CANCELED = "canceled"
     FAILED = "failed"

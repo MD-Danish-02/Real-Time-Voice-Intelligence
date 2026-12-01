@@ -11,6 +11,7 @@ node_modules/
 *.log
 *.db
 artifacts/
+.tmp_audio/
 *.zip
 models/
 !apps/api/app/models/

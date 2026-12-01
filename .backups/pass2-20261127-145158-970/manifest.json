@@ -1,0 +1,54 @@
+{
+  "created_utc": "2026-11-27T09:21:59.4171008Z",
+  "original_files": [
+    {
+      "relative_path": ".env.example",
+      "backup_relative_path": ".env.example",
+      "sha256": "04e758e6e142671fe661c6b6cad4436f0656876b4e03955682775ff1c5068ce3"
+    },
+    {
+      "relative_path": "apps/api/app/core/config.py",
+      "backup_relative_path": "apps/api/app/core/config.py",
+      "sha256": "aaec4b375bdfa13cebb1265279b33812c5b63a02518897ec8c00b55234f3e26b"
+    },
+    {
+      "relative_path": "apps/api/app/services/knowledge_service.py",
+      "backup_relative_path": "apps/api/app/services/knowledge_service.py",
+      "sha256": "229666264f0948a6ba800ae725c2a2f7fe2d6b5c2881d476a7c4bd7c69fabf0c"
+    },
+    {
+      "relative_path": "apps/api/app/providers/voice/groq_adapters.py",
+      "backup_relative_path": "apps/api/app/providers/voice/groq_adapters.py",
+      "sha256": "9185ab9095a34303aa4b2cc77577f3884185eaec40f88363a006f87936e191ae"
+    },
+    {
+      "relative_path": "apps/api/app/voice_pipeline/plivo_stream.py",
+      "backup_relative_path": "apps/api/app/voice_pipeline/plivo_stream.py",
+      "sha256": "1fba3ba9c495e4d5ff3c868e2c7d4538f120060a84c7dd0e9227adbad8acff88"
+    },
+    {
+      "relative_path": "apps/api/app/api/v1/plivo.py",
+      "backup_relative_path": "apps/api/app/api/v1/plivo.py",
+      "sha256": "bb27190da678c95b811971fac2981172d99fb8b441057f3d65c135392e4f40a6"
+    },
+    {
+      "relative_path": "scripts/diagnose_knowledge_retrieval.py",
+      "backup_relative_path": "scripts/diagnose_knowledge_retrieval.py",
+      "sha256": "10e5f6a13e766dab0586893c506d9d062b46d0225c1b0bf7aafb6fc1ac703846"
+    }
+  ],
+  "created_files": [
+    {
+      "relative_path": "scripts/smoke_piper_wav.py",
+      "expected_post_sha256": "69ed4649b04722cd3258b295898d895de58522a446b51cdc8d28392ee026926c"
+    },
+    {
+      "relative_path": "apps/api/tests_isolated/test_knowledge_retrieval_quality.py",
+      "expected_post_sha256": "b6ec8ab5a92110e8e3372a7f79279236a2676729a44a42a686ca17a39bab2d51"
+    },
+    {
+      "relative_path": "apps/api/tests_isolated/test_voice_normalization.py",
+      "expected_post_sha256": "775b8c67a72369fa65a774e15536ee724ce82262c2d55df92fc9f8004e4aa6f9"
+    }
+  ]
+}\n

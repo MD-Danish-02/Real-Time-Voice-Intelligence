@@ -1,7 +1,7 @@
 """
-Text-to-speech provider abstraction.
-Chatterbox Multilingual/Hindi is the primary default provider for real-time phone calling.
-IndicF5 is an optional provider for Indian language quality comparison.
+Text-to-speech provider abstraction. Piper is the configured Plivo-call voice provider;
+other registered implementations remain available only to explicitly configured
+non-Plivo/local paths.
 """
 from abc import ABC, abstractmethod
 from typing import AsyncGenerator, Optional
@@ -14,6 +14,7 @@ from app.providers.voice.tts.chatterbox import (
     TELEPHONY_SAMPLE_RATE,
 )
 from app.providers.voice.tts.indic_f5 import IndicF5TTSProvider
+from app.providers.voice.tts.piper import PiperTTSProvider
 from app.providers.provider_safety import require_mock_provider
 
 
@@ -68,20 +69,13 @@ def get_tts_provider(mode: Optional[str] = None) -> TTSProvider:
     require_mock_provider(selected, "TTS")
     if selected == "chatterbox":
         return ChatterboxTTSProvider()
-    if selected == "kokoro_onnx":
-        from app.providers.voice.tts.kokoro import KokoroTTSProvider
-
-        return KokoroTTSProvider()
-    if selected == "kokoro":
-        from app.providers.voice.tts.kokoro import KokoroTTSProvider
-
-        return KokoroTTSProvider()
+    if selected == "piper":
+        return PiperTTSProvider()
     if selected == "indic_f5":
         return IndicF5TTSProvider()
     if selected == "mock":
         return MockTTSProvider()
-    # Default to Chatterbox
-    return ChatterboxTTSProvider()
+    raise ValueError(f"Unsupported TTS provider: {selected}")
 
 
 __all__ = [
@@ -89,7 +83,7 @@ __all__ = [
     "SynthesisResult",
     "SynthesisMetrics",
     "ChatterboxTTSProvider",
-    "KokoroTTSProvider",
+    "PiperTTSProvider",
     "IndicF5TTSProvider",
     "MockTTSProvider",
     "get_tts_provider",
