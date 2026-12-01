@@ -25,7 +25,7 @@ const fs = require('node:fs');
   });
   const page = await context.newPage();
   const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', error => errors.push(error.stack));
   const routes = [
     ['Dashboard','dashboard'],['CRM & Leads','crm'],['Knowledge','knowledge'],['Calls','calls'],['Callbacks','callbacks'],['Meetings','meetings'],['Analytics','analytics'],['Integrations','integrations'],['Settings','settings']
   ];
