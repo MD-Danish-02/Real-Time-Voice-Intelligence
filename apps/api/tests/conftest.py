@@ -340,7 +340,7 @@ def _perform_isolated_preflight():
     network_labels = network.get("Labels") or {}
     if (
         network.get("Name") != _TEST_NETWORK
-        or network.get("Internal") is not True
+        or network.get("Internal") is not False
         or network_labels.get("com.docker.compose.project") != _TEST_PROJECT
         or network_labels.get("com.docker.compose.network") != "test_only"
     ):

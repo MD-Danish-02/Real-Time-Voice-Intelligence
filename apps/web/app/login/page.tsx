@@ -1,6 +1,7 @@
 'use client';
 
-import { AcousticMark, JadeSculpture, Wordmark } from '@/components/Porcelain';
+import { AcousticMark } from '@/components/Porcelain';
+import { AuthLayout } from '@/components/AuthLayout';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -34,14 +35,14 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="auth-shell"><aside className="auth-editorial"><Wordmark /><div><p className="eyebrow">VoxAI Porcelain</p><h2>Every conversation.<br/><em>A little more human.</em></h2><p>Knowledge, conversations and customer relationships. In one considered workspace.</p></div><JadeSculpture /><small>Voice intelligence, refined.</small></aside>
+    <AuthLayout>
       <div className="auth-card">
         <div className="auth-brand">
           <div className="auth-brand-mark"><AcousticMark size={30} /></div>
-          <span className="auth-wordmark">VoxAI</span>
+          <span className="auth-wordmark">VVnT SeQuor</span>
         </div>
         <h1>Welcome back</h1>
-        <p>Sign in to your AI voice automation workspace.</p>
+        <p>Sign in to the VVnT SeQuor voice workspace.</p>
         <form onSubmit={handleSubmit} className="auth-form">
           <label className="field-label">Email</label>
           <input id="email" aria-label="email" className="field-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoFocus />
@@ -55,6 +56,6 @@ export default function LoginPage() {
         </form>
         <p className="auth-switch">Don&apos;t have an account? <button onClick={() => router.push('/signup')}>Create one</button></p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

@@ -1,0 +1,78 @@
+VoxAI Porcelain corrective implementation — 2026-12-02
+
+Status: source corrections and isolated verification finished. Exact-reference acceptance remains pending: the original approved reference image is unavailable at its former attachment path. No claim of exact visual equivalence is made. Reattach that image for direct comparison. No deployment or container rebuild performed.
+
+SOURCE FILES (paths relative to repository)
+apps/web/app/globals.css — jade/gold decoration replaces legacy purple; semantic status colors preserved.
+apps/web/app/porcelain.css — consolidated shared theme; responsive layout, readable cards, contained table scrolling, auth/settings fixes.
+apps/web/app/layout.tsx — bundled Inter via next/font/local.
+apps/web/app/page.tsx — dashboard composition, connected-provider strip, honest call distribution, mobile drawer focus handling.
+apps/web/app/WorkspaceModules.tsx — provider identities, calls table, analytics, callback and meeting stamps.
+apps/web/components/Porcelain.tsx — authentic logo mapping, lightweight layered SVG sphere and ribbon, visibility/reduced-motion support.
+apps/web/components/AuthLayout.tsx — new shared authentication presentation.
+apps/web/components/CallDistribution.tsx — new SVG distribution chart using real aggregate fields, including zero state.
+apps/web/components/ScheduleStamp.tsx — new date presentation with invalid-date fallback.
+apps/web/lib/providers.ts — new canonical provider aliases and labels.
+apps/web/app/login/page.tsx
+apps/web/app/signup/page.tsx
+apps/web/app/forgot-password/page.tsx
+apps/web/app/reset-password/reset-password-form.tsx
+The four auth files adopt the shared layout; authentication behavior is retained.
+
+LOCAL ASSETS
+apps/web/public/brands/: hubspot.svg, salesforce.svg, zoho.svg, pipedrive.svg, googlesheets.svg, microsoftexcel.svg, plivo.svg, whatsapp.svg, googlecalendar.svg, google.svg.
+Some existing assets were retained; added/replaced SVGs and provenance are in this directory. Known commercial providers use logos rather than initials. CSV and custom REST use document/code icons.
+sources.json records asset sources and sizes. LICENSE-simple-icons.md and LICENSE-logos.txt retain CC0 terms. Brand trademarks remain with their owners. Plivo uses its official brand asset.
+Sources: https://github.com/simple-icons/simple-icons/tree/11.15.0/icons ; https://github.com/gilbarbara/logos ; https://www.plivo.com/images/plivo-logo.svg
+apps/web/public/fonts/Inter-Variable.ttf (876576 bytes) and Inter-OFL.txt: local Inter, SIL OFL. Source: https://github.com/google/fonts/tree/main/ofl/inter
+Existing unused font assets were preserved.
+
+BACKUP AND ROLLBACK
+Repository: C:/Users/Aman/OneDrive - VVNT/Documents/ChatGPT/AI-Final-Voice-Agent
+Backup: .backups/voxai-corrective-20261201-171131
+73 original files with SHA256 manifest and prior screenshots preserved.
+Run from repository root:
+& '.\.backups\voxai-corrective-20261201-171131\Restore-Originals.ps1' -Workspace (Get-Location).Path
+Restore validates saved hashes and restores original files. Newly added files remain on disk but restored originals stop referencing them. No blanket deletion is performed.
+
+PAGE STATUS AND SCREENSHOT EVIDENCE
+Before directory: .backups/voxai-corrective-20261201-171131/before/
+After directory: apps/web/.test-results/voxai-corrective/
+Each mapping below is relative to those respective directories.
+Dashboard: corrected sphere, separate ribbon slot, metrics/provider strip; dashboard-1440x900.png -> populated-dashboard-full.png
+CRM: spacious provider cards, authentic logos, jade styling; crm-1440x900.png -> populated-crm-full.png
+Knowledge: forest readiness panel and corrected document rows; knowledge-1440x900.png -> populated-knowledge-full.png
+Calls: readable structured table, contained mobile scrolling, details; calls-1440x900.png -> populated-calls-full.png
+Callbacks: compact date stamps and wrapping mobile rows; callbacks-1440x900.png -> populated-callbacks-full.png
+Meetings: matching schedule presentation and request form; meetings-1440x900.png -> populated-meetings-full.png
+Analytics: aggregate distribution and outcomes, honest empty state; analytics-1440x900.png -> populated-analytics-full.png
+Integrations: canonical provider identities and truthful statuses; integrations-1440x900.png -> populated-integrations-full.png
+Settings/agent configuration: shared controls, left-aligned labels and save action; settings-1440x900.png -> populated-settings-full.png
+Login: shared editorial auth layout; login-1440x900.png -> auth-login.png
+Signup: shared editorial auth layout; signup-1440x900.png -> auth-signup.png
+Forgot password: shared editorial auth layout; forgot-password-1440x900.png -> auth-forgot-password.png
+Reset password: missing-link state with shared layout; reset-password-1440x900.png -> auth-reset-password.png
+Additional captures: provider-dialog.png, custom-api-dialog.png, import-dialog.png, import-mapping.png, call-details.png, meeting-form.png, knowledge-website.png, knowledge-faqs.png, knowledge-products.png.
+Major routes were individually inspected during correction. No exact-reference differences can be measured without the original image; sphere geometry, typography and spacing remain subject to that comparison.
+
+FINAL VERIFICATION
+Production app built with Next.js 15.5.27, then served only on 127.0.0.1:3100.
+125 sequential captures: empty, populated, loading and error fixtures; disconnected provider shown in populated fixture; nine workspace modules at 360x800, 390x844, 768x1024, 1366x768, 1440x900 and 1920x1080. Auth routes checked at desktop and mobile.
+verification.json: zero browser errors, zero failed resources, zero broken images, zero page overflow failures, zero development indicators. Local fonts loaded. Mobile tables intentionally scroll inside their card.
+The screenshot harness waits for fonts/image decoding and browser paint; it does not inject corrective CSS or hide application elements. Changes live in application source.
+All API responses were browser-isolated fixtures. External network was blocked. No real login, import, connection, meeting, call or paid operation was submitted. This verifies presentation and fixture interactions, not live-service end-to-end behavior.
+npm run build: PASS, including build type validation.
+npm run lint: PASS.
+npm run typecheck: PASS.
+Scoped git diff --check: PASS; only Windows LF/CRLF advisory messages.
+Editor diagnostics for app/components/lib: no errors.
+Warm localhost sample: DOMContentLoaded 58.7 ms; load 251.7 ms; reported browser JS heap 16631717 bytes (~15.9 MiB). These are one fixture-run sample, not a production or whole-device memory benchmark.
+Production JS: main route 26.5 kB, First Load 139 kB; shared First Load 103 kB. No new dependencies. Decorative SVG/CSS supports reduced motion and pauses when hidden/offscreen; no extra polling, microphone or WebSocket work added.
+Browser closed and task-created preview server stopped. Existing services were not stopped.
+
+SCOPE AND DEPLOYMENT
+Corrective writes were confined to frontend source/assets and local backup/test evidence. Backend, calling pipeline, environment and container configuration were not modified. No Plivo credits were consumed by these isolated tests.
+Frontend-only commands proposed for explicit approval, NOT executed:
+docker compose build frontend
+docker compose up -d --no-deps frontend
+Run from repository root after approval. No migrations or backend rebuild are included.

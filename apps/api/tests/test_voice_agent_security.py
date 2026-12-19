@@ -1,7 +1,9 @@
 import io
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import select
 
 from app.db.session import AsyncSessionLocal
@@ -75,7 +77,7 @@ async def test_agent_tools_are_gated_by_tenant_rules(client, tenant_a):
         assert "error" in await ex.execute("drop_database", {})  # unknown tools are rejected, not executed
 
 
-async def test_book_meeting_callback_and_whatsapp_persist(client, tenant_a):
+async def test_book_meeting_callback_and_whatsapp_persist(client, tenant_a, tenant_b):
     from app.models.scheduling import Callback, Meeting, WhatsAppMessage
     from app.voice_pipeline.agent_tools import AgentToolExecutor
     db, tenant, rules, lead, state, call = await _ctx(client, tenant_a)
@@ -87,12 +89,76 @@ async def test_book_meeting_callback_and_whatsapp_persist(client, tenant_a):
         cb = await ex.execute("schedule_callback", {"callback_at_iso": when, "reason": "busy now"})
         assert cb["scheduled"] is True
         await db.commit()
-        assert (await db.execute(select(Meeting))).scalar_one().status == "booked"
+        meeting = (await db.execute(select(Meeting))).scalar_one()
+        assert meeting.status == "booked"
+        assert (meeting.tenant_id, meeting.lead_id, meeting.call_id) == (tenant.id, lead.id, call.id)
         assert (await db.execute(select(WhatsAppMessage))).scalar_one().status == "sent"
         assert (await db.execute(select(Callback))).scalar_one().status == "scheduled"
         assert state.callback_at is not None
     ms = (await client.get("/api/v1/meetings", headers=tenant_a)).json()
     assert len(ms) == 1 and ms[0]["join_url"]
+    assert (await client.get("/api/v1/meetings", headers=tenant_b)).json() == []
+
+
+async def test_plivo_live_meeting_check_book_commit_and_tenant_visibility(client, tenant_a, tenant_b):
+    from app.api.v1.plivo import _book_plivo_meeting, _check_plivo_calendar
+    from app.models.call import Call
+    from app.models.scheduling import Meeting
+
+    db, tenant, rules, lead, state, call = await _ctx(client, tenant_a)
+    async with db:
+        call.telephony_provider = "plivo"
+        rules.meeting_booking_enabled = False
+        await db.commit()
+
+    local_day = (datetime.now(timezone.utc).date() + timedelta(days=3)).isoformat()
+    disabled = await _check_plivo_calendar(str(call.id), day=local_day, duration_minutes=30)
+    assert disabled["available"] is False
+    async with db:
+        rules.meeting_booking_enabled = True
+        await db.commit()
+
+    availability = await _check_plivo_calendar(str(call.id), day=local_day, duration_minutes=30)
+    assert availability["available"] is True
+    assert availability["timezone"] == rules.timezone
+    assert availability["slots"]
+    chosen = availability["slots"][0]["start"]
+
+    booked = await _book_plivo_meeting(
+        str(call.id), start_iso=chosen, duration_minutes=30, title="Live call demo",
+    )
+    assert booked["booked"] is True
+    assert booked["join_url"]
+    async with AsyncSessionLocal() as verify_db:
+        meeting = (await verify_db.execute(
+            select(Meeting).where(Meeting.id == uuid.UUID(booked["meeting_id"]))
+        )).scalar_one()
+        persisted_call = await verify_db.get(Call, call.id)
+        assert meeting.status == "booked"
+        assert (meeting.tenant_id, meeting.lead_id, meeting.call_id) == (tenant.id, lead.id, call.id)
+        assert persisted_call is not None
+
+    visible = (await client.get("/api/v1/meetings", headers=tenant_a)).json()
+    assert any(item["id"] == booked["meeting_id"] and item["join_url"] == booked["join_url"] for item in visible)
+    assert (await client.get("/api/v1/meetings", headers=tenant_b)).json() == []
+
+    stale = await _book_plivo_meeting(
+        str(call.id), start_iso=(datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
+        duration_minutes=30, title="Past slot",
+    )
+    assert stale["booked"] is False
+
+
+def test_meeting_local_time_resolution_handles_timezone_and_rejects_dst_gaps_or_overlaps():
+    from app.voice_pipeline.agent_tools import resolve_meeting_start
+
+    converted = resolve_meeting_start("2027-01-12T10:00:00", "Asia/Kolkata")
+    assert converted.isoformat() == "2027-01-12T04:30:00+00:00"
+    assert resolve_meeting_start("2027-01-12T10:00:00+05:30", "Asia/Kolkata") == converted
+    with pytest.raises(ValueError, match="ambiguous"):
+        resolve_meeting_start("2026-11-01T01:30:00", "America/New_York")
+    with pytest.raises(ValueError, match="does not exist"):
+        resolve_meeting_start("2026-03-08T02:30:00", "America/New_York")
 
 
 async def test_callback_blocks_calling_until_due_then_allows(client, tenant_a):
@@ -133,6 +199,113 @@ async def test_call_analysis_validated_and_persisted(client, tenant_a):
         CallAnalysisSchema.model_validate({"confidence": "not-a-number"})
     d = (await client.get(f"/api/v1/calls/{call.id}", headers=tenant_a)).json()
     assert len(d["transcript_segments"]) == 2 and d["analysis"]["sentiment"] == "positive"
+    assert d["id"] == str(call.id) and d["lead_name"] == lead.name
+    assert [turn["speaker"] for turn in d["transcript_segments"]] == ["customer", "ai"]
+
+
+async def test_call_transcript_is_scoped_to_selected_call_and_tenant(client, tenant_a, tenant_b):
+    from app.models.call import Call
+    from app.services.call_service import save_transcript
+
+    db, tenant, _rules, lead, _state, call = await _ctx(client, tenant_a)
+    async with db:
+        other_call = Call(
+            tenant_id=tenant.id, lead_id=lead.id, direction="outbound", status="completed",
+            telephony_provider="mock",
+        )
+        db.add(other_call)
+        await db.commit()
+        await save_transcript(db, call, [
+            {"speaker": "customer", "text": "Call one caller turn", "started_at_ms": 100},
+            {"speaker": "ai", "text": "Call one agent turn", "started_at_ms": 200},
+        ])
+        await save_transcript(db, other_call, [
+            {"speaker": "customer", "text": "Call two private turn", "started_at_ms": 100},
+        ])
+
+    response = await client.get(f"/api/v1/calls/{call.id}", headers=tenant_a)
+    assert response.status_code == 200
+    detail = response.json()
+    assert detail["lead_name"] == lead.name
+    assert [turn["text"] for turn in detail["transcript_segments"]] == [
+        "Call one caller turn", "Call one agent turn",
+    ]
+    assert (await client.get(f"/api/v1/calls/{call.id}", headers=tenant_b)).status_code == 404
+
+
+async def test_plivo_stream_checkpoint_persists_turns_and_links_canonical_transcript(client, tenant_a):
+    from app.models.call import Call, CallEvent, Transcript, TranscriptSegment
+    from app.api.v1.plivo import _persist_plivo_stream_transcript
+    from app.services.call_service import save_transcript
+
+    db, _tenant, _rules, _lead, _state, call = await _ctx(client, tenant_a, enable=False)
+    call.telephony_provider = "plivo"
+    await db.commit()
+    await db.close()
+    turns = [
+        {"speaker": "customer", "text": "Namaste", "started_at_ms": 10, "ordinal": 0},
+        {"speaker": "ai", "text": "How can I help?", "started_at_ms": 20, "ordinal": 1},
+    ]
+
+    await _persist_plivo_stream_transcript(str(call.id), turns)
+    await _persist_plivo_stream_transcript(str(call.id), turns)
+
+    async with AsyncSessionLocal() as verify_db:
+        stored_call = await verify_db.get(Call, call.id)
+        transcript = await verify_db.get(Transcript, stored_call.transcript_id)
+        rows = (await verify_db.execute(
+            select(TranscriptSegment).where(TranscriptSegment.transcript_id == transcript.id)
+            .order_by(TranscriptSegment.started_at_ms)
+        )).scalars().all()
+        event = (await verify_db.execute(
+            select(CallEvent).where(
+                CallEvent.call_id == call.id,
+                CallEvent.event_type == "PLIVO_STREAM_TRANSCRIPT",
+            )
+        )).scalars().one()
+        assert stored_call.transcript_id == transcript.id
+        assert transcript.full_text == "Namaste\nHow can I help?"
+        assert [(row.speaker, row.text) for row in rows] == [
+            ("customer", "Namaste"), ("ai", "How can I help?"),
+        ]
+        assert len(json.loads(event.payload_json)) == 2
+
+        # The post-call worker's canonical save is an idempotent replacement,
+        # so it retains the same transcript link instead of orphaning a second row.
+        await save_transcript(verify_db, stored_call, turns)
+        await verify_db.flush()
+        transcripts = (await verify_db.execute(
+            select(Transcript).where(Transcript.call_id == call.id)
+        )).scalars().all()
+        rewritten_rows = (await verify_db.execute(
+            select(TranscriptSegment).where(TranscriptSegment.transcript_id == transcript.id)
+        )).scalars().all()
+        assert len(transcripts) == 1
+        assert len(rewritten_rows) == 2
+        assert stored_call.transcript_id == transcripts[0].id
+
+
+async def test_plivo_empty_checkpoint_is_explicit_without_creating_transcript(client, tenant_a):
+    from app.models.call import Call, CallEvent
+    from app.api.v1.plivo import _persist_plivo_stream_transcript
+
+    db, _tenant, _rules, _lead, _state, call = await _ctx(client, tenant_a, enable=False)
+    call.telephony_provider = "plivo"
+    await db.commit()
+    await db.close()
+
+    await _persist_plivo_stream_transcript(str(call.id), [])
+
+    async with AsyncSessionLocal() as verify_db:
+        stored_call = await verify_db.get(Call, call.id)
+        event = (await verify_db.execute(
+            select(CallEvent).where(
+                CallEvent.call_id == call.id,
+                CallEvent.event_type == "PLIVO_STREAM_TRANSCRIPT",
+            )
+        )).scalars().one()
+        assert stored_call.transcript_id is None
+        assert json.loads(event.payload_json) == []
 
 
 async def test_analysis_falls_back_when_llm_returns_garbage(client, tenant_a):

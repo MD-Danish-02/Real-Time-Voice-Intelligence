@@ -2,6 +2,8 @@
 x-api: &api
   build: ./apps/api
   env_file: .env
+  environment:
+    APP_NAME: ${APP_NAME:-VVnT SeQuor Voice}
   depends_on:
     postgres: {condition: service_healthy}
     redis: {condition: service_healthy}

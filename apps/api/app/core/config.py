@@ -7,6 +7,7 @@ from functools import lru_cache
 import json
 from typing import List
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,10 +15,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # --- Core ---
-    APP_NAME: str = "VoxAI Voice Automation Platform"
+    APP_NAME: str = "VVnT SeQuor Voice"
     ENV: str = "development"  # development | staging | production
     APP_ENV: str = ""  # optional deployment environment alias; production takes precedence
     LOCAL_BYPASS_CALL_LIMITS: bool = False
+    LOCAL_BYPASS_AUTO_OUTBOUND_DAILY_LIMIT: bool = False
+    # Global automatic dial limit, independent of tenant retry rules.
+    AUTO_OUTBOUND_CALLS_PER_DAY: int = Field(default=2, ge=1, le=3)
     BYPASS_CALLING_HOURS_FOR_TESTING: bool = False
     BYPASS_ACTIVE_CALL_LOCK_FOR_TESTING: bool = False
     DEBUG: bool = True
@@ -54,13 +58,23 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = ""
     SMTP_USE_STARTTLS: bool = True
     SMTP_TIMEOUT_SECONDS: int = 10
+    SALES_EMAIL_NOTIFICATIONS_ENABLED: bool = False
+    SALES_EMAIL_RECIPIENTS: str = ""
+    SALES_EMAIL_SUBJECT_PREFIX: str = "VVnT SeQuor"
+    SALES_EMAIL_INTERESTED_SUBJECT: str = "New interested lead"
+    SALES_EMAIL_MEETING_BOOKED_SUBJECT: str = "Meeting booked"
 
     # --- Rate limiting ---
     RATE_LIMIT_AUTH_PER_MINUTE: int = 10
     RATE_LIMIT_API_PER_MINUTE: int = 120
 
     # --- Demo / seed ---
-    ALLOW_DEMO_SEED: bool = True  # must be false in real production deploys
+    ALLOW_DEMO_SEED: bool = False  # opt in explicitly for local demo/test environments
+
+    # Public signup creates a tenant and grants its first account OWNER privileges.
+    # Disable that path for this single-company deployment; tenant-admin invitations
+    # continue to use the existing tenant-scoped user routes.
+    SINGLE_COMPANY_MODE: bool = True
 
     # --- Provider mode ---
     # "mock" uses local, deterministic fake providers for development/testing.
@@ -93,12 +107,21 @@ class Settings(BaseSettings):
 
     # --- LLM ---
     GROQ_API_KEY: str = ""
+    # Optional comma-separated server-side failover pool; never expose values to prompts/logs.
+    GROQ_API_KEYS: str = ""
     GROQ_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_FALLBACK_MODEL: str = ""
+    GROQ_CONTEXT_TOKEN_BUDGET: int = 6000
     GROQ_STT_MODEL: str = "whisper-large-v3"
 
     # --- STT / TTS ---
     FASTER_WHISPER_MODEL: str = "base"
     STT_LANGUAGE: str = "auto"  # auto | hi | en
+    # Optional comma-separated Whisper vocabulary; tenant and lead names are added per call.
+    GROQ_STT_CONTEXT_HINTS: str = (
+        "VVnT SeQuor, VVnT Sequor, vvntsequor.in, DPDPA, ISO 27001, ISO 27701, "
+        "SOC 2, hiring, meeting"
+    )
     TTS_PROVIDER_NAME: str = "piper"
     TTS_API_KEY: str = ""
     CHATTERBOX_BASE_URL: str = ""
@@ -107,13 +130,13 @@ class Settings(BaseSettings):
     INDICF5_BASE_URL: str = ""
     PIPER_VOICE_DIR: str = "/opt/piper/voices"
     PIPER_HINDI_VOICE: str = "hi_IN-priyamvada-medium"
-    PIPER_ENGLISH_VOICE: str = "en_GB-aru-medium"
+    PIPER_ENGLISH_VOICE: str = "en_US-kristin-medium"
     PIPER_DEFAULT_LANG: str = "hi"
-    # Deprecated global identity fields are retained for configuration compatibility.
-    # Active Plivo calls resolve identity from VOICE_AGENT_PROFILES_JSON by tenant id.
-    VOICE_AGENT_NAME: str = ""
+    # Single-company deployment identity defaults; per-tenant profile overrides
+    # remain available for compatibility without changing tenant/auth scoping.
+    VOICE_AGENT_NAME: str = "Riya"
     VOICE_AGENT_GENDER: str = "female"  # female | male; used for Hindi agreement
-    VOICE_COMPANY_NAME: str = ""
+    VOICE_COMPANY_NAME: str = "VVnT SeQuor"
     VOICE_AGENT_PROFILES_JSON: str = "{}"
 
     # --- Telephony providers ---
@@ -151,6 +174,11 @@ class Settings(BaseSettings):
     WHATSAPP_PHONE_NUMBER_ID: str = ""
     WHATSAPP_VERIFY_TOKEN: str = "CHANGE_ME"
     WHATSAPP_APP_SECRET: str = ""
+    WHATSAPP_INTERESTED_TEMPLATE_NAME: str = ""
+    WHATSAPP_MEETING_BOOKED_TEMPLATE_NAME: str = ""
+    WHATSAPP_TEMPLATE_LANGUAGE: str = "en_US"
+    WHATSAPP_NOTIFY_ON_INTERESTED: bool = True
+    WHATSAPP_NOTIFY_ON_MEETING_BOOKED: bool = True
 
     # --- Object storage (S3-compatible) ---
     S3_ENDPOINT_URL: str = ""
@@ -170,16 +198,22 @@ def get_settings() -> "Settings":
 settings = get_settings()
 
 
-def voice_profile_for_tenant(tenant_id: object, tenant_name: str | None) -> dict[str, str]:
-    """Resolve a tenant-specific spoken identity without applying another tenant's defaults."""
-    profiles: dict = {}
+@lru_cache(maxsize=8)
+def _voice_profiles_from_json(raw_profiles: str) -> dict:
+    """Parse immutable deployment profile config once per distinct setting value."""
     try:
-        parsed = json.loads(settings.VOICE_AGENT_PROFILES_JSON or "{}")
-        if isinstance(parsed, dict):
-            profiles = parsed
+        parsed = json.loads(raw_profiles or "{}")
     except (TypeError, ValueError):
-        profiles = {}
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def voice_profile_for_tenant(tenant_id: object, tenant_name: str | None) -> dict[str, str]:
+    """Resolve the VVnT deployment default with optional tenant-local overrides."""
+    profiles = _voice_profiles_from_json(settings.VOICE_AGENT_PROFILES_JSON)
     configured = profiles.get(str(tenant_id), {}) if tenant_id is not None else {}
+    if not configured and settings.SINGLE_COMPANY_MODE:
+        configured = profiles.get("default", {})
     if not isinstance(configured, dict):
         configured = {}
 
@@ -193,9 +227,13 @@ def voice_profile_for_tenant(tenant_id: object, tenant_name: str | None) -> dict
     gender = value("gender", settings.VOICE_AGENT_GENDER or "female", 12).lower()
     if gender not in {"female", "male"}:
         gender = "female"
-    company = (tenant_name or "").strip() or "your organization"
+    company = value(
+        "company_name",
+        (settings.VOICE_COMPANY_NAME or tenant_name or "VVnT SeQuor").strip(),
+        120,
+    )
     return {
-        "agent_name": value("agent_name", "VoxAI", 60),
+        "agent_name": value("agent_name", settings.VOICE_AGENT_NAME or "Riya", 60),
         "gender": gender,
         "company_name": company,
         "spoken_company_name": value("spoken_company_name", company, 120),

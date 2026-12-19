@@ -52,6 +52,7 @@ class CalendarProvider(ABC):
     @abstractmethod
     async def book_meeting(self, *, access_token: str, title: str, start: datetime,
                             duration_minutes: int, attendee_email: Optional[str] = None,
+                            attendee_emails: Optional[list[str]] = None,
                             create_meet_link: bool = True) -> BookedMeeting:
         ...
 
@@ -79,6 +80,7 @@ class MockCalendarProvider(CalendarProvider):
 
     async def book_meeting(self, *, access_token: str, title: str, start: datetime,
                             duration_minutes: int, attendee_email: Optional[str] = None,
+                            attendee_emails: Optional[list[str]] = None,
                             create_meet_link: bool = True) -> BookedMeeting:
         event_id = f"mock-event-{uuid.uuid4().hex[:10]}"
         return BookedMeeting(
@@ -166,6 +168,7 @@ class GoogleCalendarProvider(CalendarProvider):
 
     async def book_meeting(self, *, access_token: str, title: str, start: datetime,
                             duration_minutes: int, attendee_email: Optional[str] = None,
+                            attendee_emails: Optional[list[str]] = None,
                             create_meet_link: bool = True) -> BookedMeeting:
         end = start + timedelta(minutes=duration_minutes)
         body = {
@@ -173,8 +176,12 @@ class GoogleCalendarProvider(CalendarProvider):
             "start": {"dateTime": start.isoformat()},
             "end": {"dateTime": end.isoformat()},
         }
-        if attendee_email:
-            body["attendees"] = [{"email": attendee_email}]
+        attendees = list(dict.fromkeys(
+            email.strip() for email in [attendee_email, *(attendee_emails or [])]
+            if isinstance(email, str) and email.strip()
+        ))
+        if attendees:
+            body["attendees"] = [{"email": email} for email in attendees]
         if create_meet_link:
             body["conferenceData"] = {"createRequest": {"requestId": str(uuid.uuid4())}}
         async with httpx.AsyncClient(timeout=15.0) as client:

@@ -1,6 +1,7 @@
 'use client';
 
-import { AcousticMark, JadeSculpture, Wordmark } from '@/components/Porcelain';
+import { AcousticMark } from '@/components/Porcelain';
+import { AuthLayout } from '@/components/AuthLayout';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -47,11 +48,11 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="auth-shell"><aside className="auth-editorial"><Wordmark /><div><p className="eyebrow">VoxAI Porcelain</p><h2>Every conversation.<br/><em>A little more human.</em></h2><p>Knowledge, conversations and customer relationships. In one considered workspace.</p></div><JadeSculpture /><small>Voice intelligence, refined.</small></aside>
+    <AuthLayout>
       <div className="auth-card">
         <div className="auth-brand">
           <div className="auth-brand-mark"><AcousticMark size={30} /></div>
-          <span className="auth-wordmark">VoxAI</span>
+          <span className="auth-wordmark">VVnT SeQuor</span>
         </div>
         <h1>Create your workspace</h1>
         <p>Connect your CRM, add knowledge, and let your AI handle the rest.</p>
@@ -71,6 +72,6 @@ export default function SignupPage() {
         </form>
         <p className="auth-switch">Already have an account? <button onClick={() => router.push('/login')}>Sign in</button></p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

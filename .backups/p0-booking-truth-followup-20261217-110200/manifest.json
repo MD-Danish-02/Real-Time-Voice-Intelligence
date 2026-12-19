@@ -1,0 +1,8 @@
+﻿{
+    "backup":  "C:\\Users\\Aman\\OneDrive - VVNT\\Documents\\ChatGPT\\AI-Final-Voice-Agent\\.backups\\p0-booking-truth-followup-20261217-110200",
+    "files":  [
+                  "apps/api/app/services/call_service.py",
+                  "apps/api/tests/test_workflow_grounding_callbacks.py"
+              ],
+    "created_utc":  "2026-12-17T05:40:19.6251994Z"
+}

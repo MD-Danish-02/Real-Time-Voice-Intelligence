@@ -1,4 +1,4 @@
-﻿{
+{
     "files.watcherExclude": {
         "**/.venv*/**": true,
         "**/venv/**": true,
@@ -25,5 +25,13 @@
     "editor.inlayHints.enabled": "off",
     "workbench.editor.limit.enabled": true,
     "workbench.editor.limit.value": 8,
-    "workbench.reduceMotion": "on"
+    "workbench.reduceMotion": "on",
+    "python-envs.pythonProjects": [
+        {
+            "path": "apps/api",
+            "envManager": "ms-python.python:venv",
+            "packageManager": "ms-python.python:pip"
+        }
+    ],
+    "python-envs.defaultEnvManager": "ms-python.python:venv"
 }

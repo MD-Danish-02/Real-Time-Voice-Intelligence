@@ -72,6 +72,7 @@ export type Lead = {
   id: string;
   name: string | null;
   phone: string | null;
+  phone_valid?: boolean;
   normalized_phone: string | null;
   email: string | null;
   company: string | null;
@@ -259,6 +260,10 @@ export type Call = {
 };
 
 export type CallDetail = Call & {
+  lead_name: string | null;
+  lead_phone: string | null;
+  from_number: string | null;
+  to_number: string | null;
   transcript_segments: { speaker: string; text: string; started_at_ms: number; confidence: number | null }[];
   analysis: {
     summary: string | null; intent: string | null; lead_status: string | null;
@@ -289,6 +294,15 @@ export type IntegrationStatus = {
   modes: Record<string, string>;
   credentials_configured: Record<string, boolean>;
   connections?: { google_calendar?: boolean };
+  whatsapp?: {
+    provider: string;
+    tenant_enabled: boolean;
+    provider_ready: boolean;
+    readiness_reason: string;
+    templates_configured: boolean;
+    webhook_signature_configured: boolean;
+    requires_lead_opt_in: boolean;
+  };
 };
 
 export type BusinessRules = {

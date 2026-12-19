@@ -8,10 +8,13 @@ from tests.conftest import synced_leads
 
 
 def test_phone_normalization():
-    assert normalize_phone("98765 43210") == "+919876543210"
-    assert normalize_phone("+91 98765-43210") == "+919876543210"
-    assert normalize_phone("919876543210") == "+919876543210"
+    assert normalize_phone("98765 43210") == "919876543210"
+    assert normalize_phone("+91 98765-43210") == "919876543210"
+    assert normalize_phone("919876543210") == "919876543210"
     assert normalize_phone("") is None and normalize_phone(None) is None
+    assert normalize_phone("9.18883E+11") is None
+    assert normalize_phone("9170700000000000") is None
+    assert normalize_phone("1234567890") is None
 
 
 async def test_initial_sync_and_dedup(client, tenant_a):
@@ -21,7 +24,7 @@ async def test_initial_sync_and_dedup(client, tenant_a):
     assert again.json()["records_created"] == 0 and again.json()["records_updated"] == 4
     leads = await client.get("/api/v1/leads", headers=tenant_a)
     assert leads.json()["total"] == 4
-    assert all(l["phone"].startswith("+91") for l in leads.json()["items"])
+    assert all(l["phone"].startswith("91") and not l["phone"].startswith("+") for l in leads.json()["items"])
 
 
 async def test_manual_sync_queues_new_leads_once_and_retries_failed_automation(client, tenant_a, monkeypatch):

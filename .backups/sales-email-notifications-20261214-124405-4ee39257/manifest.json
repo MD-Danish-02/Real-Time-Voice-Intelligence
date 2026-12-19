@@ -1,0 +1,66 @@
+﻿{
+    "created_at":  "2026-12-14T12:44:06.3197620+05:30",
+    "workspace_root":  "C:\\Users\\Aman\\OneDrive - VVNT\\Documents\\ChatGPT\\AI-Final-Voice-Agent",
+    "files":  [
+                  {
+                      "path":  ".env.example",
+                      "existed":  true,
+                      "sha256":  "67C7BD95B145C7CC86F7C284B3C09F5675215B1A84525E7B01719A19681A3FE6"
+                  },
+                  {
+                      "path":  "apps/api/app/core/config.py",
+                      "existed":  true,
+                      "sha256":  "420714CE57D02CA84304447647E86B5B87215607881C5F87F538A3840E83A442"
+                  },
+                  {
+                      "path":  "apps/api/app/models/scheduling.py",
+                      "existed":  true,
+                      "sha256":  "AA27AE24777B4DA021E6B6E41A06F2D13F47FEA803A53BEEED9A67363BE6AEFE"
+                  },
+                  {
+                      "path":  "apps/api/app/services/email_service.py",
+                      "existed":  true,
+                      "sha256":  "DD6895415A3FA6DBA48643ECE00829AFF458364A7C838609457855EB31B18C48"
+                  },
+                  {
+                      "path":  "apps/api/app/workers/tasks.py",
+                      "existed":  true,
+                      "sha256":  "3A651DE94347BEE6DED149BBA2DEFC48831048EA870DAC637EBA6FFC8EF0A349"
+                  },
+                  {
+                      "path":  "apps/api/app/workers/celery_app.py",
+                      "existed":  true,
+                      "sha256":  "55063B8C23FA0C36D766EFD4F8E93D4B72CD22A59AE3919AB40F32A6F85C88C0"
+                  },
+                  {
+                      "path":  "apps/api/app/api/v1/plivo.py",
+                      "existed":  true,
+                      "sha256":  "DD9B1872EADD6C68F1D50DFE5A9F6F95B202BB0FC9EB4018A451BB77F2DCE0E5"
+                  },
+                  {
+                      "path":  "apps/api/app/api/v1/meetings.py",
+                      "existed":  true,
+                      "sha256":  "F5CDF07A70BC23884C5759F19D76839371640A4DE340B3F41A423431920BC57B"
+                  },
+                  {
+                      "path":  "apps/api/alembic/versions/0010_sales_email_notifications.py",
+                      "existed":  false,
+                      "sha256":  null
+                  },
+                  {
+                      "path":  "apps/api/app/services/sales_email_notification_service.py",
+                      "existed":  false,
+                      "sha256":  null
+                  },
+                  {
+                      "path":  "apps/api/tests/test_sales_email_notifications.py",
+                      "existed":  false,
+                      "sha256":  null
+                  },
+                  {
+                      "path":  "apps/api/app/models/__init__.py",
+                      "existed":  true,
+                      "sha256":  "6F16CA81BE3036F10CE399E27B049955BBEF7D80486BDC7855468862729444D0"
+                  }
+              ]
+}

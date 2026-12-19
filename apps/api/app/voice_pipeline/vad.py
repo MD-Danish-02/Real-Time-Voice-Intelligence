@@ -56,8 +56,13 @@ class SileroVADDetector:
         min_silence_duration_ms: int = 800,
         speech_pad_ms: int = 64,
         max_utterance_duration_ms: int = 20000,
+        call_id: Optional[str] = None,
+        diagnostics_interval_seconds: float = 2.0,
     ) -> None:
         self.threshold = threshold
+        self.call_id = call_id
+        self.diagnostics_interval_seconds = max(0.25, diagnostics_interval_seconds)
+        self._last_diagnostics_at = 0.0
         self.min_speech_frames = int(min_speech_duration_ms / 32)
         self.min_silence_frames = int(min_silence_duration_ms / 32)
         self.pad_frames = int(speech_pad_ms / 32)
@@ -241,6 +246,31 @@ class SileroVADDetector:
 
             prob = self._estimate_probability(frame)
             is_frame_speech = prob >= self.threshold
+            now = time.monotonic()
+            if self.call_id and now - self._last_diagnostics_at >= self.diagnostics_interval_seconds:
+                samples = struct.unpack("<512h", frame)
+                rms = math.sqrt(sum(sample * sample for sample in samples) / len(samples))
+                zcr = sum(
+                    1 for left, right in zip(samples, samples[1:])
+                    if (left >= 0) != (right >= 0)
+                ) / len(samples)
+                backend = (
+                    "silero_onnx" if self._onnx_session is not None else
+                    "silero_pytorch" if self._model is not None else "energy_fallback"
+                )
+                logger.info(
+                    "plivo_vad_frame_diagnostic",
+                    call_id=self.call_id,
+                    sample_rate=SAMPLE_RATE,
+                    frame_bytes=len(frame),
+                    rms=round(rms, 1),
+                    zcr=round(zcr, 4),
+                    speech_probability=round(prob, 4),
+                    threshold=self.threshold,
+                    speech_detected=is_frame_speech,
+                    backend=backend,
+                )
+                self._last_diagnostics_at = now
 
             # Retain every frame while speech onset is being confirmed. Previously
             # only the tiny pre-roll ring was copied on SPEECH_STARTED, dropping

@@ -1,0 +1,1284 @@
+{
+  "errors": [],
+  "failedResources": [],
+  "blockedRequests": [],
+  "checks": [
+    {
+      "name": "empty-dashboard",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-dashboard-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-crm",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-crm-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-knowledge",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-knowledge-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-calls",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-calls-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-callbacks",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-callbacks-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-meetings",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-meetings-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-analytics",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-analytics-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-integrations",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-integrations-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-settings",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "empty-settings-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-dashboard",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-dashboard-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-crm",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-crm-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "custom-api-dialog",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "provider-dialog",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "import-dialog",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "import-mapping",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-knowledge",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-knowledge-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "knowledge-website",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "knowledge-faqs",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "knowledge-products",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-calls",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-calls-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "call-details",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-callbacks",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-callbacks-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-meetings",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-meetings-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "meeting-form",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-analytics",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-analytics-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-integrations",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-integrations-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-settings",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "populated-settings-full",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "error-dashboard",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "error-crm",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "error-knowledge",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "error-calls",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "error-callbacks",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "error-meetings",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "error-analytics",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "error-integrations",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "error-settings",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "loading-dashboard",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "loading-crm",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "loading-knowledge",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "loading-calls",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "loading-callbacks",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "loading-meetings",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "loading-analytics",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "loading-integrations",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "loading-settings",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-dashboard-360x800",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800
+    },
+    {
+      "name": "responsive-crm-360x800",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800
+    },
+    {
+      "name": "responsive-knowledge-360x800",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800
+    },
+    {
+      "name": "responsive-calls-360x800",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800
+    },
+    {
+      "name": "responsive-callbacks-360x800",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800
+    },
+    {
+      "name": "responsive-meetings-360x800",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800
+    },
+    {
+      "name": "responsive-analytics-360x800",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800
+    },
+    {
+      "name": "responsive-integrations-360x800",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800
+    },
+    {
+      "name": "responsive-settings-360x800",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800
+    },
+    {
+      "name": "responsive-dashboard-390x844",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "responsive-crm-390x844",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "responsive-knowledge-390x844",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "responsive-calls-390x844",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "responsive-callbacks-390x844",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "responsive-meetings-390x844",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "responsive-analytics-390x844",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "responsive-integrations-390x844",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "responsive-settings-390x844",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "responsive-dashboard-768x1024",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "responsive-crm-768x1024",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "responsive-knowledge-768x1024",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "responsive-calls-768x1024",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "responsive-callbacks-768x1024",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "responsive-meetings-768x1024",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "responsive-analytics-768x1024",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "responsive-integrations-768x1024",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "responsive-settings-768x1024",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "responsive-dashboard-1366x768",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "responsive-crm-1366x768",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "responsive-knowledge-1366x768",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "responsive-calls-1366x768",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "responsive-callbacks-1366x768",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "responsive-meetings-1366x768",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "responsive-analytics-1366x768",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "responsive-integrations-1366x768",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "responsive-settings-1366x768",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "name": "responsive-dashboard-1440x900",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-crm-1440x900",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-knowledge-1440x900",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-calls-1440x900",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-callbacks-1440x900",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-meetings-1440x900",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-analytics-1440x900",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-integrations-1440x900",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-settings-1440x900",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "responsive-dashboard-1920x1080",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "responsive-crm-1920x1080",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "responsive-knowledge-1920x1080",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "responsive-calls-1920x1080",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "responsive-callbacks-1920x1080",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "responsive-meetings-1920x1080",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "responsive-analytics-1920x1080",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "responsive-integrations-1920x1080",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "responsive-settings-1920x1080",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "auth-login",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900,
+      "editorial": {
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "rect": {
+          "x": 202.40625,
+          "y": 130,
+          "width": 480,
+          "height": 640,
+          "top": 130,
+          "right": 682.40625,
+          "bottom": 770,
+          "left": 202.40625
+        },
+        "text": "VoxAIVoice Intelligence OSCONSIDERED CONNECTIONSEv"
+      }
+    },
+    {
+      "name": "auth-signup",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900,
+      "editorial": {
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "rect": {
+          "x": 202.40625,
+          "y": 130,
+          "width": 480,
+          "height": 640,
+          "top": 130,
+          "right": 682.40625,
+          "bottom": 770,
+          "left": 202.40625
+        },
+        "text": "VoxAIVoice Intelligence OSCONSIDERED CONNECTIONSEv"
+      }
+    },
+    {
+      "name": "auth-forgot-password",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900,
+      "editorial": {
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "rect": {
+          "x": 202.40625,
+          "y": 130,
+          "width": 480,
+          "height": 640,
+          "top": 130,
+          "right": 682.40625,
+          "bottom": 770,
+          "left": 202.40625
+        },
+        "text": "VoxAIVoice Intelligence OSCONSIDERED CONNECTIONSEv"
+      }
+    },
+    {
+      "name": "auth-reset-password",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900,
+      "editorial": {
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "rect": {
+          "x": 202.40625,
+          "y": 130,
+          "width": 480,
+          "height": 640,
+          "top": 130,
+          "right": 682.40625,
+          "bottom": 770,
+          "left": 202.40625
+        },
+        "text": "VoxAIVoice Intelligence OSCONSIDERED CONNECTIONSEv"
+      }
+    },
+    {
+      "name": "auth-login-mobile",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800,
+      "editorial": {
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "rect": {
+          "x": 18,
+          "y": 52.25,
+          "width": 324,
+          "height": 146,
+          "top": 52.25,
+          "right": 342,
+          "bottom": 198.25,
+          "left": 18
+        },
+        "text": "VoxAIVoice Intelligence OSCONSIDERED CONNECTIONSEv"
+      }
+    },
+    {
+      "name": "auth-signup-mobile",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800,
+      "editorial": {
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "rect": {
+          "x": 18,
+          "y": 24,
+          "width": 324,
+          "height": 146,
+          "top": 24,
+          "right": 342,
+          "bottom": 170,
+          "left": 18
+        },
+        "text": "VoxAIVoice Intelligence OSCONSIDERED CONNECTIONSEv"
+      }
+    },
+    {
+      "name": "auth-forgot-password-mobile",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800,
+      "editorial": {
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "rect": {
+          "x": 18,
+          "y": 89.8125,
+          "width": 324,
+          "height": 146,
+          "top": 89.8125,
+          "right": 342,
+          "bottom": 235.8125,
+          "left": 18
+        },
+        "text": "VoxAIVoice Intelligence OSCONSIDERED CONNECTIONSEv"
+      }
+    },
+    {
+      "name": "auth-reset-password-mobile",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 360,
+      "height": 800,
+      "editorial": {
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "rect": {
+          "x": 18,
+          "y": 135.90625,
+          "width": 324,
+          "height": 146,
+          "top": 135.90625,
+          "right": 342,
+          "bottom": 281.90625,
+          "left": 18
+        },
+        "text": "VoxAIVoice Intelligence OSCONSIDERED CONNECTIONSEv"
+      }
+    }
+  ],
+  "timing": {
+    "navigation": [
+      {
+        "domContentLoaded": 58.69999998807907,
+        "load": 251.69999998807907,
+        "transferSize": 2594
+      }
+    ],
+    "heap": 16631717
+  },
+  "requests": [
+    {
+      "path": "/api/v1/auth/refresh",
+      "method": "POST"
+    },
+    {
+      "path": "/api/v1/auth/me",
+      "method": "GET"
+    },
+    {
+      "path": "/api/v1/tenants/me",
+      "method": "GET"
+    }
+  ]
+}

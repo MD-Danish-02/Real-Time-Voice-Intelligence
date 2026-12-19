@@ -1,0 +1,13 @@
+{
+    "new_files":  [
+                      "apps/api/tests/test_lead_phone_display.py"
+                  ],
+    "files":  [
+                  "apps/api/app/services/crm_service.py",
+                  "apps/api/app/api/v1/leads.py",
+                  "apps/api/app/schemas/lead.py",
+                  "apps/web/app/page.tsx",
+                  "apps/web/lib/api.ts",
+                  "apps/web/lib/types.ts"
+              ]
+}

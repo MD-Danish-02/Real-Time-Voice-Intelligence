@@ -6,16 +6,19 @@ import hashlib
 import base64
 import json
 import uuid
-import time
+import time as clock
 import asyncio
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+import math
+from collections.abc import Mapping
+from datetime import date, datetime, time, timedelta, timezone
+from types import SimpleNamespace
+from typing import Any, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings, voice_profile_for_tenant
@@ -27,92 +30,212 @@ from app.core.signing import (
     verify_plivo_websocket_signature,
 )
 from app.db.session import AsyncSessionLocal, get_async_db
-from app.models.call import Call, CallAnalysis, CallEvent
-from app.models.enums import CallStatus
+from app.models.call import Call, CallAnalysis, CallEvent, Transcript, TranscriptSegment
+from app.models.enums import CallDirection, CallStatus
 from app.models.lead import Lead, LeadCallState
-from app.models.scheduling import Callback
+from app.models.inbound_number import InboundNumber
+from app.models.scheduling import Callback, Meeting
 from app.models.tenant import Tenant, TenantBusinessRules
+from app.providers.calendar.base import get_calendar_provider
+from app.services.integration_service import get_calendar_access_token
+from app.services.knowledge_service import sanitized_exception_diagnostics
+from app.voice_pipeline.agent_tools import resolve_meeting_start
 from app.voice_pipeline.plivo_stream_security import get_plivo_stream_state
+from app.providers.telephony.plivo import PlivoTelephonyProvider
 
 logger = get_logger("plivo.webhooks")
 
 router = APIRouter(prefix="/plivo", tags=["plivo"])
 
 
-async def _retrieve_plivo_grounded_context(call: Call, call_id: str, query: str) -> dict:
+async def _retrieve_plivo_grounded_context(call: Any, call_id: str, query: str) -> dict:
     """Load optional call context and retrieve knowledge scoped to the call tenant."""
-    started_at = time.perf_counter()
+    started_at = clock.perf_counter()
     call_context: dict = {}
-    lead_context_status = "not_linked" if not call.lead_id else "unavailable"
 
-    # Context is optional and isolated from retrieval. A failed lead lookup
-    # must not poison the session used for tenant-scoped knowledge search.
-    try:
-        async with AsyncSessionLocal() as context_db:
+    def attr_or_key(source: Any, key: str) -> Any:
+        if source is None:
+            return None
+        if isinstance(source, Mapping):
+            return source.get(key)
+        return getattr(source, key, None)
+
+    tenant_id = attr_or_key(call, "tenant_id")
+    lead_id = attr_or_key(call, "lead_id")
+    query_text = query if isinstance(query, str) else str(query or "")
+    lead_context_status = "not_linked" if not lead_id else "unavailable"
+    if not tenant_id:
+        logger.warning("plivo_grounding_call_context_invalid", call_id=call_id,
+                       reason="tenant_id_unavailable", error_type="InvalidCallContext")
+        return {"call_context": {}, "knowledge": [], "retrieval_status": "no_relevant_evidence",
+                "lead_context_status": lead_context_status}
+
+    def valid_hits(value: Any) -> list[dict]:
+        if not isinstance(value, (list, tuple)):
+            return []
+        hits = []
+        for item in value:
+            if not isinstance(item, Mapping):
+                continue
+            content = item.get("content")
+            if not isinstance(content, str) or not content.strip():
+                continue
             try:
-                tenant = (await context_db.execute(
-                    select(Tenant).where(Tenant.id == call.tenant_id)
-                )).scalar_one_or_none()
-                if tenant is not None:
-                    call_context["company_name"] = tenant.name
-            except Exception as exc:
-                logger.warning(
-                    "plivo_grounding_tenant_context_failed",
-                    call_id=call_id,
-                    error_type=type(exc).__name__,
-                )
-                try:
-                    await context_db.rollback()
-                except Exception:
-                    pass
+                score = float(item.get("score", 0.0))
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(score):
+                continue
+            hits.append(dict(item))
+        return hits
 
-            if call.lead_id:
+    def scalar_or_none(result: Any) -> Any:
+        scalar = getattr(result, "scalar_one_or_none", None)
+        if not callable(scalar):
+            raise TypeError("database result does not expose scalar_one_or_none()")
+        return scalar()
+
+    # Context is optional, static for the call, and isolated from retrieval.
+    # Reuse a clean per-call cache when available so subsequent turns avoid
+    # redundant database lookups; a failed lead lookup must never poison retrieval.
+    cached_context = None if isinstance(call, Mapping) else getattr(call, "_cached_grounding_context", None)
+    if isinstance(cached_context, dict):
+        call_context = dict(cached_context.get("call_context") or {})
+        lead_context_status = str(cached_context.get("lead_context_status") or lead_context_status)
+    else:
+        context_loaded_cleanly = False
+        try:
+            async with AsyncSessionLocal() as context_db:
                 try:
-                    lead = (await context_db.execute(
-                        select(Lead).where(
-                            Lead.id == call.lead_id,
-                            Lead.tenant_id == call.tenant_id,
+                    tenant = scalar_or_none(await context_db.execute(
+                        select(Tenant).where(Tenant.id == tenant_id)
+                    ))
+                    if tenant is not None:
+                        company_name = attr_or_key(tenant, "name")
+                        if isinstance(company_name, str) and company_name.strip():
+                            call_context["company_name"] = company_name.strip()
+                    rules = scalar_or_none(await context_db.execute(
+                        select(TenantBusinessRules).where(
+                            TenantBusinessRules.tenant_id == tenant_id
                         )
-                    )).scalar_one_or_none()
-                    lead_context_status = "available" if lead is not None else "not_found"
-                    if lead is not None:
-                        call_context["lead"] = {
-                            "name": lead.name,
-                            "company": lead.company,
-                            "crm_status": lead.crm_status,
-                        }
+                    ))
+                    if rules is not None:
+                        timezone_name = attr_or_key(rules, "timezone")
+                        if isinstance(timezone_name, str) and timezone_name.strip():
+                            call_context["timezone"] = timezone_name.strip()
+                    context_loaded_cleanly = True
                 except Exception as exc:
-                    lead_context_status = "failed"
                     logger.warning(
-                        "plivo_grounding_lead_context_failed",
+                        "plivo_grounding_tenant_context_failed",
                         call_id=call_id,
-                        error_type=type(exc).__name__,
+                        **sanitized_exception_diagnostics(exc),
                     )
                     try:
                         await context_db.rollback()
                     except Exception:
                         pass
-    except Exception as exc:
-        lead_context_status = "failed" if call.lead_id else "not_linked"
-        logger.warning(
-            "plivo_grounding_context_session_failed",
-            call_id=call_id,
-            error_type=type(exc).__name__,
-        )
 
-    try:
-        from app.services.knowledge_service import search_knowledge
-        async with AsyncSessionLocal() as knowledge_db:
-            knowledge = await search_knowledge(
-                knowledge_db, call.tenant_id, query, top_k=5
+                if lead_id:
+                    try:
+                        lead = scalar_or_none(await context_db.execute(
+                            select(Lead).where(
+                                Lead.id == lead_id,
+                                Lead.tenant_id == tenant_id,
+                            )
+                        ))
+                        lead_context_status = "available" if lead is not None else "not_found"
+                        if lead is not None:
+                            call_context["lead"] = {
+                                "name": attr_or_key(lead, "name"),
+                                "company": attr_or_key(lead, "company"),
+                                "crm_status": attr_or_key(lead, "crm_status"),
+                            }
+                    except Exception as exc:
+                        context_loaded_cleanly = False
+                        lead_context_status = "failed"
+                        logger.warning(
+                            "plivo_grounding_lead_context_failed",
+                            call_id=call_id,
+                            **sanitized_exception_diagnostics(exc),
+                        )
+                        try:
+                            await context_db.rollback()
+                        except Exception:
+                            pass
+        except Exception as exc:
+            lead_context_status = "failed" if lead_id else "not_linked"
+            logger.warning(
+                "plivo_grounding_context_session_failed",
+                call_id=call_id,
+                **sanitized_exception_diagnostics(exc),
             )
+        if context_loaded_cleanly and isinstance(call, SimpleNamespace):
+            call._cached_grounding_context = {
+                "call_context": dict(call_context),
+                "lead_context_status": lead_context_status,
+            }
+
+    logger.info("plivo_turn_kb_retrieval_started", call_id=call_id, monotonic_ns=__import__("time").monotonic_ns())
+    try:
+        from app.services.knowledge_service import (
+            query_mentions_phonetic_identity,
+            query_is_leadership_question,
+            query_needs_tenant_identity_context,
+            search_knowledge,
+        )
+        async with AsyncSessionLocal() as knowledge_db:
+            company_name = str(call_context.get("company_name") or "").strip()
+            leadership_query = query_is_leadership_question(query_text)
+            retrieval_top_k = 10 if leadership_query else 5
+            # A caller may say the tenant name in Hindi or Whisper may split it
+            # into phonetic fragments. For direct founder/location questions,
+            # also supply the already-resolved tenant identity even when the
+            # caller says only "your company". This improves entity retrieval
+            # without adding any company facts or widening tenant/status scope.
+            identity_expanded = bool(
+                company_name
+                and company_name.casefold() not in query_text.casefold()
+                and (
+                    query_mentions_phonetic_identity(query_text, company_name)
+                    or query_needs_tenant_identity_context(query_text)
+                )
+            )
+            search_query = f"{company_name} {query_text}".strip() if identity_expanded else query_text
+            knowledge = await search_knowledge(
+                knowledge_db, tenant_id, search_query, top_k=retrieval_top_k
+            )
+            knowledge = valid_hits(knowledge)
+            # A short or cross-script query can miss the tenant's own product
+            # terminology. Only run the fallback query on a true miss or very
+            # weak score, and only when the tenant name is not already present.
+            max_score = max(
+                (float(item.get("score", 0.0)) for item in knowledge), default=0.0
+            )
+            weak_hits = not knowledge or max_score < 0.30
+            if (weak_hits and company_name and not identity_expanded
+                    and company_name.casefold() not in query_text.casefold()):
+                fallback = await search_knowledge(
+                    knowledge_db, tenant_id,
+                    f"{company_name} {query_text}".strip(), top_k=retrieval_top_k, similarity_threshold=0.30,
+                )
+                fallback = valid_hits(fallback)
+                seen = {str(item.get("document_id")) + ":" + item.get("content", "") for item in knowledge}
+                knowledge.extend(item for item in fallback
+                                 if str(item.get("document_id")) + ":" + item.get("content", "") not in seen)
+                knowledge = knowledge[:retrieval_top_k]
+            elif not knowledge and "Follow-up question:" in query_text:
+                latest_only = query_text.split("Follow-up question:", 1)[-1].strip()
+                if latest_only and latest_only != query_text.strip():
+                    knowledge = valid_hits(await search_knowledge(
+                        knowledge_db, tenant_id, latest_only, top_k=5, similarity_threshold=0.30,
+                    ))[:8]
     except Exception as exc:
         logger.warning(
             "plivo_knowledge_retrieval_failed",
             call_id=call_id,
             retrieval_stage="knowledge_search",
-            error_type=type(exc).__name__,
-            retrieval_duration_ms=round((time.perf_counter() - started_at) * 1000, 1),
+            **sanitized_exception_diagnostics(exc),
+            retrieval_duration_ms=round((clock.perf_counter() - started_at) * 1000, 1),
             retrieved_chunk_count=0,
             source_ids=[],
         )
@@ -123,14 +246,14 @@ async def _retrieve_plivo_grounded_context(call: Call, call_id: str, query: str)
     evidence_status = "relevant_evidence" if knowledge else "no_relevant_evidence"
     source_ids = list(dict.fromkeys(
         str(item.get("document_id")) for item in knowledge
-        if isinstance(item, dict) and item.get("document_id") is not None
+        if item.get("document_id") is not None
     ))[:5]
     logger.info(
         "plivo_knowledge_retrieval_completed",
         call_id=call_id,
         evidence_status=evidence_status,
         lead_context_status=lead_context_status,
-        retrieval_duration_ms=round((time.perf_counter() - started_at) * 1000, 1),
+        retrieval_duration_ms=round((clock.perf_counter() - started_at) * 1000, 1),
         retrieved_chunk_count=len(knowledge),
         source_ids=source_ids,
     )
@@ -149,6 +272,7 @@ _STREAMABLE_CALL_STATUSES = frozenset(
     }
 )
 PLIVO_POST_CALL_ENQUEUE_TTL_SECONDS = 24 * 60 * 60
+_ACTIVE_PLIVO_TRANSCRIPT_CAPTURES: dict[str, Any] = {}
 
 
 def _call_is_streamable(call: Call) -> bool:
@@ -157,36 +281,117 @@ def _call_is_streamable(call: Call) -> bool:
 
 
 async def _persist_plivo_stream_transcript(call_id: str, segments: list[dict]) -> None:
-    """Persist captured Pipecat text frames for the post-call task, without logging text."""
+    """Idempotently checkpoint stream turns and transcript rows, without logging text."""
     call_uuid = uuid.UUID(call_id)
-    async with AsyncSessionLocal() as db:
-        call = (await db.execute(select(Call).where(Call.id == call_uuid))).scalar_one_or_none()
-        if call is None:
-            return
-        result = await db.execute(
-            select(CallEvent).where(
-                CallEvent.call_id == call_uuid,
-                CallEvent.event_type == "PLIVO_STREAM_TRANSCRIPT",
-            ).with_for_update()
-        )
-        event = result.scalars().first()
-        if event is None:
-            event = CallEvent(
-                tenant_id=call.tenant_id,
-                call_id=call_uuid,
-                event_type="PLIVO_STREAM_TRANSCRIPT",
-                occurred_at=datetime.now(timezone.utc),
-                payload_json="[]",
-            )
-            db.add(event)
+    prepared = []
+    for index, segment in enumerate(segments or []):
+        if not isinstance(segment, dict):
+            continue
+        speaker = segment.get("speaker")
+        text = segment.get("text")
+        if speaker not in ("customer", "ai") or not isinstance(text, str) or not text.strip():
+            continue
+        item = dict(segment)
+        item["text"] = text.strip()
+        item["ordinal"] = max(0, int(item.get("ordinal", index)))
+        item["started_at_ms"] = max(0, int(item.get("started_at_ms", 0)))
+        prepared.append(item)
+
+    last_error = None
+    for attempt in range(3):
         try:
-            existing_segments = json.loads(event.payload_json or "[]")
-            if not isinstance(existing_segments, list):
-                existing_segments = []
-        except (TypeError, json.JSONDecodeError):
-            existing_segments = []
-        event.payload_json = json.dumps(existing_segments + segments, ensure_ascii=False)
-        await db.commit()
+            async with AsyncSessionLocal() as db:
+                call = (await db.execute(
+                    select(Call).where(
+                        Call.id == call_uuid,
+                        Call.telephony_provider == "plivo",
+                    ).with_for_update()
+                )).scalar_one_or_none()
+                if call is None:
+                    logger.error("plivo_stream_transcript_call_missing", call_id=call_id)
+                    return
+                result = await db.execute(
+                    select(CallEvent).where(
+                        CallEvent.call_id == call_uuid,
+                        CallEvent.event_type == "PLIVO_STREAM_TRANSCRIPT",
+                    ).with_for_update()
+                )
+                event = result.scalars().first()
+                if event is None:
+                    event = CallEvent(
+                        tenant_id=call.tenant_id,
+                        call_id=call_uuid,
+                        event_type="PLIVO_STREAM_TRANSCRIPT",
+                        occurred_at=datetime.now(timezone.utc),
+                        payload_json="[]",
+                    )
+                    db.add(event)
+                    await db.flush()
+                try:
+                    existing = json.loads(event.payload_json or "[]")
+                    if not isinstance(existing, list):
+                        existing = []
+                except (TypeError, json.JSONDecodeError):
+                    existing = []
+                by_ordinal = {
+                    int(item.get("ordinal", index)): item
+                    for index, item in enumerate(existing)
+                    if isinstance(item, dict)
+                }
+                by_ordinal.update({item["ordinal"]: item for item in prepared})
+                snapshot = [by_ordinal[key] for key in sorted(by_ordinal)]
+                event.payload_json = json.dumps(snapshot, ensure_ascii=False)
+
+                usable = [item for item in snapshot if item.get("speaker") in ("customer", "ai") and item.get("text", "").strip()]
+                if usable:
+                    transcript = None
+                    if call.transcript_id:
+                        transcript = await db.get(Transcript, call.transcript_id)
+                    if transcript is None:
+                        transcript = (await db.execute(
+                            select(Transcript).where(Transcript.call_id == call_uuid).order_by(Transcript.created_at).limit(1)
+                        )).scalars().first()
+                    if transcript is None:
+                        transcript = Transcript(tenant_id=call.tenant_id, call_id=call_uuid, full_text="")
+                        db.add(transcript)
+                        await db.flush()
+                    call.transcript_id = transcript.id
+                    for item in usable:
+                        segment_id = uuid.uuid5(call_uuid, f"plivo-transcript-segment:{item['ordinal']}")
+                        row = await db.get(TranscriptSegment, segment_id)
+                        if row is None:
+                            db.add(TranscriptSegment(
+                                id=segment_id,
+                                tenant_id=call.tenant_id,
+                                transcript_id=transcript.id,
+                                speaker=item["speaker"],
+                                text=item["text"],
+                                started_at_ms=item["started_at_ms"],
+                            ))
+                        else:
+                            row.transcript_id = transcript.id
+                            row.speaker = item["speaker"]
+                            row.text = item["text"]
+                            row.started_at_ms = item["started_at_ms"]
+                    transcript.full_text = "\n".join(item["text"] for item in usable)
+                await db.commit()
+            return
+        except Exception as exc:
+            last_error = exc
+            logger.warning(
+                "plivo_stream_transcript_persist_retry",
+                call_id=call_id,
+                attempt=attempt + 1,
+                error_type=type(exc).__name__,
+            )
+            if attempt < 2:
+                await asyncio.sleep(0.05 * (attempt + 1))
+    logger.error(
+        "plivo_stream_transcript_persist_exhausted",
+        call_id=call_id,
+        error_type=type(last_error).__name__ if last_error else "UnknownError",
+    )
+    raise last_error
 
 
 async def _enqueue_plivo_post_call_if_ready(call_id: str | uuid.UUID) -> bool:
@@ -250,20 +455,190 @@ async def _enqueue_plivo_post_call_if_ready(call_id: str | uuid.UUID) -> bool:
     return True
 
 
+async def _check_plivo_calendar(call_id: str, *, day: str, duration_minutes: int) -> dict:
+    """Check only the active call's tenant calendar, using its local timezone."""
+    tool_started = clock.perf_counter()
+    logger.info("plivo_calendar_check_started", call_id=call_id, monotonic_ns=clock.monotonic_ns())
+    try:
+        duration_minutes = int(duration_minutes)
+    except (TypeError, ValueError):
+        return {"available": False, "reason": "unsupported meeting duration"}
+    if duration_minutes not in {15, 30, 45, 60}:
+        return {"available": False, "reason": "unsupported meeting duration"}
+    try:
+        call_uuid = uuid.UUID(call_id)
+        requested_day = date.fromisoformat(day)
+    except (ValueError, TypeError):
+        return {"available": False, "reason": "invalid call or local date"}
+    async with AsyncSessionLocal() as db:
+        call = (await db.execute(select(Call).where(
+            Call.id == call_uuid, Call.telephony_provider == "plivo"
+        ))).scalar_one_or_none()
+        if call is None or not _call_is_streamable(call) or call.lead_id is None:
+            return {"available": False, "reason": "call is not eligible for meeting booking"}
+        rules = (await db.execute(select(TenantBusinessRules).where(
+            TenantBusinessRules.tenant_id == call.tenant_id
+        ))).scalar_one_or_none()
+        if rules is None or not rules.meeting_booking_enabled:
+            return {"available": False, "reason": "meeting booking is disabled"}
+        try:
+            zone = ZoneInfo(rules.timezone)
+            local_day = datetime.combine(requested_day, time.min, tzinfo=zone)
+            provider_name = settings.CALENDAR_PROVIDER_MODE
+            provider = get_calendar_provider(provider_name)
+            token = await get_calendar_access_token(db, call.tenant_id) if provider_name == "google" else ""
+            slots = await provider.check_availability(access_token=token, day=local_day, duration_minutes=duration_minutes)
+        except Exception as exc:
+            logger.warning("plivo_calendar_check_failed", call_id=call_id, error_type=type(exc).__name__)
+            return {"available": False, "reason": "calendar availability is unavailable"}
+        if not isinstance(slots, (list, tuple)):
+            logger.warning("plivo_calendar_provider_result_invalid", call_id=call_id,
+                           result_type=type(slots).__name__)
+            return {"available": False, "reason": "calendar availability is unavailable"}
+        now = datetime.now(timezone.utc)
+        safe_slots = []
+        for slot in slots:
+            slot_start = getattr(slot, "start", None)
+            slot_end = getattr(slot, "end", None)
+            if not isinstance(slot_start, datetime) or not isinstance(slot_end, datetime):
+                continue
+            if slot_start.tzinfo is None or slot_end.tzinfo is None:
+                continue
+            start_utc = slot_start.astimezone(timezone.utc)
+            if start_utc <= now:
+                continue
+            local_start = start_utc.astimezone(zone)
+            wall_time = local_start.replace(tzinfo=None)
+            first = wall_time.replace(tzinfo=zone, fold=0)
+            second = wall_time.replace(tzinfo=zone, fold=1)
+            if first.utcoffset() != second.utcoffset():
+                # A caller cannot confirm which occurrence of a repeated wall
+                # time they mean from a spoken local time alone.
+                continue
+            safe_slots.append({
+                "start": start_utc.isoformat(),
+                "end": slot_end.astimezone(timezone.utc).isoformat(),
+            })
+        logger.info("plivo_calendar_check_completed", call_id=call_id,
+                    provider_duration_ms=round((clock.perf_counter()-tool_started)*1000, 1),
+                    slot_count=len(safe_slots), monotonic_ns=clock.monotonic_ns())
+        return {"available": True, "timezone": rules.timezone,
+                "duration_minutes": duration_minutes, "slots": safe_slots}
+
+
+async def _book_plivo_meeting(call_id: str, *, start_iso: str, duration_minutes: int, title: str) -> dict:
+    """Book externally first, then durably commit a call/tenant/lead-scoped row."""
+    tool_started = clock.perf_counter()
+    if duration_minutes not in {15, 30, 45, 60} or not str(title or "").strip():
+        return {"booked": False, "reason": "invalid meeting details"}
+    try:
+        call_uuid = uuid.UUID(call_id)
+    except ValueError:
+        return {"booked": False, "reason": "invalid call"}
+    external_booking = None
+    provider = None
+    token = ""
+    provider_name = settings.CALENDAR_PROVIDER_MODE
+    async with AsyncSessionLocal() as db:
+        try:
+            call = (await db.execute(select(Call).where(
+                Call.id == call_uuid, Call.telephony_provider == "plivo"
+            ).with_for_update())).scalar_one_or_none()
+            if call is None or not _call_is_streamable(call):
+                return {"booked": False, "reason": "call is not eligible for meeting booking"}
+            if call.lead_id is None:
+                return {"booked": False, "reason": "meeting booking requires a tenant-matched caller lead"}
+            lead = (await db.execute(select(Lead).where(
+                Lead.id == call.lead_id, Lead.tenant_id == call.tenant_id
+            ))).scalar_one_or_none()
+            rules = (await db.execute(select(TenantBusinessRules).where(
+                TenantBusinessRules.tenant_id == call.tenant_id
+            ))).scalar_one_or_none()
+            if lead is None or rules is None or not rules.meeting_booking_enabled:
+                return {"booked": False, "reason": "lead or meeting booking is unavailable"}
+            start = resolve_meeting_start(start_iso, rules.timezone)
+            now = datetime.now(timezone.utc)
+            if start <= now or start > now + timedelta(days=366):
+                return {"booked": False, "reason": "meeting time must be within the next year"}
+            provider = get_calendar_provider(provider_name)
+            token = await get_calendar_access_token(db, call.tenant_id) if provider_name == "google" else ""
+            from app.services.sales_email_notification_service import recipients_configured
+            external_booking = await provider.book_meeting(
+                access_token=token, title=title.strip()[:255], start=start,
+                duration_minutes=duration_minutes, attendee_email=lead.email,
+                attendee_emails=recipients_configured(),
+            )
+            meeting = Meeting(
+                tenant_id=call.tenant_id, lead_id=lead.id, call_id=call.id, title=title.strip()[:255],
+                scheduled_at=start, duration_minutes=duration_minutes, status="booked",
+                calendar_provider=provider_name, external_event_id=external_booking.external_event_id,
+                join_url=external_booking.join_url,
+            )
+            db.add(meeting)
+            persistence_started = clock.perf_counter()
+            await db.commit()
+            logger.info("plivo_meeting_persistence_completed", call_id=call_id,
+                        db_commit_ms=round((clock.perf_counter()-persistence_started)*1000, 1),
+                        total_ms=round((clock.perf_counter()-tool_started)*1000, 1),
+                        monotonic_ns=clock.monotonic_ns())
+            try:
+                from app.services.sales_email_notification_service import enqueue_meeting_booked
+                email_result = await enqueue_meeting_booked(
+                    db, tenant_id=call.tenant_id, meeting_id=meeting.id
+                )
+                logger.info("sales_email_meeting_booked_evaluated", call_id=call_id,
+                            meeting_id=str(meeting.id), queued=bool(email_result.get("queued")),
+                            reason=email_result.get("reason"))
+            except Exception as email_exc:
+                logger.warning("sales_email_meeting_booked_enqueue_failed", call_id=call_id,
+                               meeting_id=str(meeting.id), error_type=type(email_exc).__name__)
+            if settings.WHATSAPP_NOTIFY_ON_MEETING_BOOKED:
+                try:
+                    from app.services.whatsapp_notification_service import enqueue_whatsapp_notification
+                    queued = await enqueue_whatsapp_notification(
+                        db, tenant_id=call.tenant_id, lead_id=lead.id, call_id=call.id,
+                        meeting_id=meeting.id, event_type="meeting_booked",
+                    )
+                    logger.info("whatsapp_meeting_notification_evaluated", call_id=call_id,
+                                meeting_id=str(meeting.id), queued=bool(queued.get("queued")),
+                                reason=queued.get("reason"))
+                except Exception as notification_exc:
+                    logger.warning("whatsapp_meeting_notification_enqueue_failed", call_id=call_id,
+                                   meeting_id=str(meeting.id), error_type=type(notification_exc).__name__)
+            return {"booked": True, "meeting_id": str(meeting.id), "start_iso": start.isoformat(),
+                    "duration_minutes": duration_minutes, "join_url": external_booking.join_url}
+        except Exception as exc:
+            await db.rollback()
+            if external_booking is not None and provider is not None:
+                try:
+                    await provider.cancel_meeting(access_token=token, external_event_id=external_booking.external_event_id)
+                except Exception as cancel_exc:
+                    logger.error("plivo_meeting_compensation_failed", call_id=call_id,
+                                 error_type=type(cancel_exc).__name__)
+            logger.error("plivo_meeting_booking_failed", call_id=call_id, error_type=type(exc).__name__)
+            return {"booked": False, "reason": "calendar booking or local persistence failed"}
+
+
 async def _schedule_plivo_callback(call_id: str, *, callback_at_iso: str, reason: str) -> dict:
     """Persist one validated, call-bound callback; reject ambiguous/invalid times safely."""
+    tool_started = clock.perf_counter()
     try:
         requested_at = datetime.fromisoformat(callback_at_iso)
     except (TypeError, ValueError):
         return {"scheduled": False, "reason": "invalid callback time"}
 
-    call_uuid = uuid.UUID(call_id)
+    try:
+        call_uuid = uuid.UUID(str(call_id))
+    except (TypeError, ValueError, AttributeError):
+        return {"scheduled": False, "reason": "invalid call"}
     async with AsyncSessionLocal() as db:
         current_call = (await db.execute(
             select(Call).where(Call.id == call_uuid, Call.telephony_provider == "plivo").with_for_update()
         )).scalar_one_or_none()
-        if current_call is None or not _call_is_streamable(current_call) or not current_call.lead_id:
+        if current_call is None or not _call_is_streamable(current_call):
             return {"scheduled": False, "reason": "call is not eligible for callback scheduling"}
+        if not current_call.lead_id:
+            return {"scheduled": False, "reason": "callback scheduling requires a tenant-matched caller lead"}
         rules = (await db.execute(
             select(TenantBusinessRules).where(TenantBusinessRules.tenant_id == current_call.tenant_id)
         )).scalar_one_or_none()
@@ -301,6 +676,9 @@ async def _schedule_plivo_callback(call_id: str, *, callback_at_iso: str, reason
         call_state.callback_at = requested_at
         call_state.calling_status = "callback_scheduled"
         await db.commit()
+        logger.info("plivo_callback_persistence_completed", call_id=call_id,
+                    db_commit_ms=round((clock.perf_counter()-tool_started)*1000, 1),
+                    monotonic_ns=clock.monotonic_ns())
         return {"scheduled": True}
 
 
@@ -536,6 +914,163 @@ def build_plivo_stream_answer_xml(call_id: uuid.UUID) -> str:
     )
     stream.text = url
     return ElementTree.tostring(root, encoding="unicode", xml_declaration=True)
+
+
+def _normalize_plivo_number(value: Any) -> Optional[str]:
+    """Normalize provider phone formatting to the configured number spelling.
+
+    Plivo supplies international destinations as E.164, but integrations and
+    test/webhook proxies may omit the leading ``+``. A 11-15 digit value that
+    does not start with ``0`` is already an international-format number; add
+    only the E.164 marker, never infer or append a country code. Leading-zero
+    national numbers remain unchanged because their country context is unknown.
+    """
+    if not isinstance(value, str):
+        return None
+    raw = value.strip()
+    digits = "".join(character for character in raw if character.isdigit())
+    if not 7 <= len(digits) <= 15:
+        return None
+    if raw.startswith("+") or (len(digits) >= 11 and not digits.startswith("0")):
+        return "+" + digits
+    return digits
+
+
+async def _provision_inbound_call(db: AsyncSession, provider_payload: dict[str, Any]) -> Call:
+    """Resolve a Plivo destination uniquely, then persist a tenant-bound lead and call."""
+    to_number = _normalize_plivo_number(provider_payload.get("to_number"))
+    from_number = _normalize_plivo_number(provider_payload.get("from_number"))
+    provider_call_id = str(provider_payload.get("provider_call_id") or "").strip()
+    if not to_number or not from_number or not provider_call_id:
+        raise HTTPException(status_code=400, detail="Inbound call metadata is incomplete")
+
+    mappings = (await db.execute(select(InboundNumber).where(
+        InboundNumber.provider == "plivo",
+        InboundNumber.number == to_number,
+        InboundNumber.active.is_(True),
+    ).with_for_update())).scalars().all()
+    if not mappings:
+        raise HTTPException(status_code=404, detail="Inbound destination is not configured")
+    if len(mappings) != 1:
+        logger.error("plivo_inbound_destination_ambiguous", match_count=len(mappings))
+        raise HTTPException(status_code=409, detail="Inbound destination mapping is ambiguous")
+    tenant_id = mappings[0].tenant_id
+
+    existing = (await db.execute(select(Call).where(
+        Call.telephony_provider == "plivo", Call.provider_call_id == provider_call_id,
+    ).with_for_update())).scalar_one_or_none()
+    if existing is not None:
+        if existing.tenant_id != tenant_id or existing.direction != CallDirection.INBOUND.value:
+            raise HTTPException(status_code=409, detail="Provider call is already mapped")
+        return existing
+
+    lead = (await db.execute(select(Lead).where(
+        Lead.tenant_id == tenant_id,
+        (Lead.normalized_phone == from_number) | (Lead.phone == from_number),
+    ).with_for_update())).scalar_one_or_none()
+    if lead is None:
+        lead = Lead(
+            tenant_id=tenant_id,
+            crm_provider="inbound",
+            provider_lead_id=None,
+            phone=from_number,
+            normalized_phone=from_number,
+            source_metadata_json=json.dumps({"source": "plivo_inbound"}),
+        )
+        db.add(lead)
+        await db.flush()
+        db.add(LeadCallState(tenant_id=tenant_id, lead_id=lead.id))
+
+    call = Call(
+        tenant_id=tenant_id,
+        lead_id=lead.id,
+        direction=CallDirection.INBOUND.value,
+        status=CallStatus.IN_PROGRESS.value,
+        telephony_provider="plivo",
+        provider_call_id=provider_call_id,
+        from_number=from_number,
+        to_number=to_number,
+        started_at=datetime.now(timezone.utc),
+        answered_at=datetime.now(timezone.utc),
+    )
+    db.add(call)
+    await db.commit()
+    await db.refresh(call)
+    return call
+
+
+@router.post("/inbound")
+async def plivo_inbound_answer(request: Request, db: AsyncSession = Depends(get_async_db)):
+    """Signed Plivo inbound answer URL: map destination, persist call, then start media."""
+    if not await verify_plivo_request(request):
+        raise HTTPException(status_code=401, detail="Invalid Plivo signature")
+    if not settings.PLIVO_STREAMING_ENABLED:
+        raise HTTPException(status_code=503, detail="Plivo streaming is unavailable")
+    try:
+        form = await request.form()
+        provider = PlivoTelephonyProvider()
+        parsed = provider.parse_inbound_webhook(
+            headers={key.lower(): value for key, value in request.headers.items()},
+            body=dict(form),
+        )
+        call = await _provision_inbound_call(db, parsed)
+        state = get_plivo_stream_state()
+        if not await state.bind_provider_call(
+            provider_call_id=call.provider_call_id,
+            request_uuid=call.provider_call_id,
+            call_id=str(call.id),
+        ):
+            raise HTTPException(status_code=503, detail="Inbound stream mapping is unavailable")
+        xml = build_plivo_stream_answer_xml(call.id)
+        return Response(content=xml, media_type="application/xml")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        await db.rollback()
+        logger.error("plivo_inbound_provision_failed", error_type=type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Inbound call setup is temporarily unavailable") from exc
+
+
+@router.post("/inbound/status")
+async def plivo_inbound_status_callback(request: Request, db: AsyncSession = Depends(get_async_db)):
+    """Static Plivo application hangup URL; bind status only by signed CallUUID."""
+    if not await verify_plivo_request(request):
+        raise HTTPException(status_code=401, detail="Invalid Plivo signature")
+    form = dict(await request.form())
+    provider_call_id = str(form.get("CallUUID") or "").strip()
+    if not provider_call_id:
+        raise HTTPException(status_code=400, detail="Provider call ID is required")
+    call = (await db.execute(select(Call).where(
+        Call.telephony_provider == "plivo",
+        Call.provider_call_id == provider_call_id,
+        Call.direction == CallDirection.INBOUND.value,
+    ).with_for_update())).scalar_one_or_none()
+    if call is None:
+        raise HTTPException(status_code=404, detail="Inbound call not found")
+    raw_status = str(form.get("CallStatus") or "").lower()
+    terminal = {"completed": "completed", "busy": "busy", "no-answer": "no_answer", "failed": "failed"}
+    status = terminal.get(raw_status)
+    if status is None:
+        return {"ok": True}
+    from app.services import call_service
+    duration = form.get("Duration") or form.get("CallDuration")
+    if call.status not in {CallStatus.COMPLETED.value, CallStatus.BUSY.value,
+                           CallStatus.NO_ANSWER.value, CallStatus.FAILED.value,
+                           CallStatus.CANCELED.value}:
+        await call_service.finalize_call(
+            db, call, status=status,
+            duration_seconds=int(duration) if duration else None,
+            end_reason=status,
+        )
+    else:
+        await call_service.reconcile_terminal_call_state(db, call)
+    await db.commit()
+    active = _ACTIVE_PLIVO_TRANSCRIPT_CAPTURES.get(str(call.id))
+    if active is not None:
+        await _persist_plivo_stream_transcript(str(call.id), list(active))
+    if status == CallStatus.COMPLETED.value:
+        await _enqueue_plivo_post_call_if_ready(call.id)
+    return {"ok": True}
 
 
 def _plivo_websocket_signature_url(websocket: WebSocket) -> str:
@@ -779,7 +1314,7 @@ async def plivo_audio_stream(websocket: WebSocket, call_id: str) -> None:
     transcript_capture = None
     try:
         start_event = await asyncio.wait_for(websocket.receive_json(), timeout=10.0)
-        from app.voice_pipeline.plivo_stream import validate_start_event
+        from app.voice_pipeline.plivo_stream import normalize_lead_name, validate_start_event
 
         provider_call_id, stream_id = validate_start_event(start_event)
         async with AsyncSessionLocal() as db:
@@ -795,14 +1330,15 @@ async def plivo_audio_stream(websocket: WebSocket, call_id: str) -> None:
                     select(Tenant).where(Tenant.id == tenant_id)
                 )).scalar_one_or_none()
                 tenant_name = getattr(tenant, "name", None) if tenant is not None else None
-                if call.lead_id is not None:
+                initial_lead_id = getattr(call, "lead_id", None)
+                if initial_lead_id is not None:
                     try:
-                        lead_name = (await db.execute(
+                        lead_name = normalize_lead_name((await db.execute(
                             select(Lead.name).where(
-                                Lead.id == call.lead_id,
+                                Lead.id == initial_lead_id,
                                 Lead.tenant_id == tenant_id,
                             )
-                        )).scalar_one_or_none()
+                        )).scalar_one_or_none())
                     except Exception as exc:
                         # Personalization is optional; an unavailable name
                         # must not prevent an otherwise valid stream from starting.
@@ -862,6 +1398,16 @@ async def plivo_audio_stream(websocket: WebSocket, call_id: str) -> None:
             await websocket.close(code=1008, reason="Provider call mapping changed")
             return
 
+        # A verified media stream proves the call is answered even when Plivo
+        # sends no intermediate status callback. Never revive a terminal call.
+        async with AsyncSessionLocal() as status_db:
+            await status_db.execute(update(Call).where(
+                Call.id == call_uuid,
+                Call.telephony_provider == "plivo",
+                Call.status.in_([CallStatus.QUEUED.value, CallStatus.DIALING.value, CallStatus.RINGING.value]),
+            ).values(status=CallStatus.IN_PROGRESS.value))
+            await status_db.commit()
+
         lease_stop = asyncio.Event()
         lease_task = asyncio.create_task(_maintain_stream_claim(state, claim, lease_stop))
 
@@ -887,6 +1433,14 @@ async def plivo_audio_stream(websocket: WebSocket, call_id: str) -> None:
                 reason=reason,
             )
 
+        async def check_calendar_action(*, day: str, duration_minutes: int) -> dict:
+            return await _check_plivo_calendar(call_id, day=day, duration_minutes=duration_minutes)
+
+        async def book_meeting_action(*, start_iso: str, duration_minutes: int, title: str) -> dict:
+            return await _book_plivo_meeting(
+                call_id, start_iso=start_iso, duration_minutes=duration_minutes, title=title,
+            )
+
         async def request_provider_hangup(reason: str) -> None:
             async with AsyncSessionLocal() as db:
                 current_call = (await db.execute(
@@ -906,10 +1460,19 @@ async def plivo_audio_stream(websocket: WebSocket, call_id: str) -> None:
 
             await get_telephony_provider("plivo").hangup(provider_call_id=provider_call_uuid)
 
-        async def retrieve_grounded_context(query: str) -> dict:
-            return await _retrieve_plivo_grounded_context(call, call_id, query)
+        # Bind a plain snapshot before entering long-lived streaming turns so
+        # grounding retrieval never depends on a detached ORM instance state.
+        grounded_call_snapshot = SimpleNamespace(
+            id=getattr(call, "id", call_uuid),
+            tenant_id=getattr(call, "tenant_id", None),
+            lead_id=getattr(call, "lead_id", None),
+        )
 
-        language = settings.PIPER_DEFAULT_LANG.strip().lower()
+        async def retrieve_grounded_context(query: str) -> dict:
+            return await _retrieve_plivo_grounded_context(grounded_call_snapshot, call_id, query)
+
+        from app.voice_pipeline.plivo_stream import initial_call_language
+        language = initial_call_language(getattr(call, "direction", "outbound"), settings.PIPER_DEFAULT_LANG)
         if language not in ("hi", "en"):
             raise RuntimeError("PIPER_DEFAULT_LANG must be either hi or en.")
         if not getattr(websocket.app.state, "piper_ready", False):
@@ -937,7 +1500,18 @@ async def plivo_audio_stream(websocket: WebSocket, call_id: str) -> None:
                 add_wav_header=False,
             ),
         )
-        pipeline, _, _, tts_service, transcript_capture = build_plivo_pipeline(
+        stream_tenant_id = grounded_call_snapshot.tenant_id
+
+        async def call_still_active() -> bool:
+            # Used only on a turn failure, never on the hot audio path. A
+            # verified terminal callback can precede delayed socket cleanup.
+            async with AsyncSessionLocal() as db:
+                current = (await db.execute(select(Call).where(
+                    Call.id == call_uuid, Call.tenant_id == stream_tenant_id,
+                ))).scalar_one_or_none()
+                return current is not None and _call_is_streamable(current)
+
+        pipeline, _, llm_service, tts_service, transcript_capture = build_plivo_pipeline(
             transport,
             call_id=call_id,
             piper_voices=piper_voices,
@@ -945,10 +1519,21 @@ async def plivo_audio_stream(websocket: WebSocket, call_id: str) -> None:
             agent_name=voice_profile["agent_name"],
             agent_gender=voice_profile["gender"],
             company_name=voice_profile["company_name"],
+            spoken_company_name=voice_profile["spoken_company_name"],
+            lead_name=lead_name,
+            direction=getattr(call, "direction", "outbound"),
             schedule_callback_handler=schedule_callback_action,
+            check_calendar_handler=check_calendar_action,
+            book_meeting_handler=book_meeting_action,
             hangup_handler=request_provider_hangup,
             grounding_provider=retrieve_grounded_context,
+            transcript_persistor=lambda turns: _persist_plivo_stream_transcript(call_id, turns),
+            audio_serializer=serializer,
+            call_active_handler=call_still_active,
         )
+        # The registry lets a verified terminal callback flush a final in-memory
+        # snapshot on this worker without cancelling or closing the WebSocket.
+        _ACTIVE_PLIVO_TRANSCRIPT_CAPTURES[call_id] = transcript_capture.segments
         worker = PipelineWorker(
             pipeline,
             params=PipelineParams(
@@ -976,7 +1561,11 @@ async def plivo_audio_stream(websocket: WebSocket, call_id: str) -> None:
             spoken_company_name=voice_profile["spoken_company_name"],
             gender=voice_profile["gender"],
             lead_name=lead_name,
+            direction=getattr(call, "direction", "outbound"),
         )
+        record_greeting = getattr(llm_service, "record_initial_greeting", None)
+        if callable(record_greeting):
+            record_greeting(greeting)
         from app.voice_pipeline.plivo_stream import get_cached_greeting_audio
         cached_greeting = get_cached_greeting_audio(
             text=greeting,
@@ -1079,6 +1668,9 @@ async def plivo_audio_stream(websocket: WebSocket, call_id: str) -> None:
                         stream_id=stream_id,
                         error_type=type(exc).__name__,
                     )
+            finally:
+                if _ACTIVE_PLIVO_TRANSCRIPT_CAPTURES.get(call_id) is transcript_capture.segments:
+                    _ACTIVE_PLIVO_TRANSCRIPT_CAPTURES.pop(call_id, None)
 
 
 @router.post("/status/{call_id}")
@@ -1151,10 +1743,28 @@ async def plivo_status_callback(
             # its LeadCallState. Reconcile that projection on duplicate callbacks.
             await call_service.reconcile_terminal_call_state(db, call)
         await db.commit()
+        # A terminal callback flushes captured turns but never signals the live
+        # stream owner to stop. Incremental writes normally make this a no-op;
+        # it closes the small race between frame capture and database commit.
+        if status in ("completed", "busy", "no_answer", "failed"):
+            active_snapshot = _ACTIVE_PLIVO_TRANSCRIPT_CAPTURES.get(call_id)
+            if active_snapshot is not None:
+                try:
+                    await _persist_plivo_stream_transcript(call_id, list(active_snapshot))
+                except Exception as exc:
+                    logger.error(
+                        "plivo_terminal_transcript_flush_failed",
+                        call_id=call_id,
+                        error_type=type(exc).__name__,
+                    )
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Call transcript checkpoint is temporarily unavailable.",
+                    ) from exc
+
         if status == "completed":
             try:
-                # Transcript persistence occurs during WebSocket cleanup. The
-                # second trigger there covers the inverse callback/cleanup order.
+                # Incremental checkpoints are durable before this idempotent trigger.
                 await _enqueue_plivo_post_call_if_ready(call.id)
             except Exception as exc:
                 logger.error(
@@ -1166,7 +1776,10 @@ async def plivo_status_callback(
                     status_code=503,
                     detail="Post-call processing is temporarily unavailable.",
                 ) from exc
-    elif status:
+    elif status and _call_is_streamable(call):
+        if call.status == CallStatus.IN_PROGRESS.value and status == CallStatus.RINGING.value:
+            logger.info("plivo_late_ringing_status_ignored", call_id=call_id)
+            return {"ok": True}
         call.status = status
         await db.commit()
     

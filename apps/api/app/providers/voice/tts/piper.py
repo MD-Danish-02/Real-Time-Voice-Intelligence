@@ -59,6 +59,9 @@ def load_configured_voices() -> dict[str, Any]:
 
 def synthesize_native_pcm(voice, text: str) -> bytes:
     """Collect Piper int16 chunks. Call this CPU-bound function in a thread."""
+    from app.voice_pipeline.approved_pronunciation import english_voice_for_text
+    if str(getattr(voice.config, "espeak_voice", "")).startswith("en"):
+        voice = english_voice_for_text(voice, text)
     return b"".join(chunk.audio_int16_bytes for chunk in voice.synthesize(text))
 
 

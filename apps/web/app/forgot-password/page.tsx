@@ -1,6 +1,7 @@
 'use client';
 
-import { AcousticMark, JadeSculpture, Wordmark } from '@/components/Porcelain';
+import { AcousticMark } from '@/components/Porcelain';
+import { AuthLayout } from '@/components/AuthLayout';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -31,15 +32,15 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="auth-shell"><aside className="auth-editorial"><Wordmark /><div><p className="eyebrow">VoxAI Porcelain</p><h2>Every conversation.<br/><em>A little more human.</em></h2><p>Knowledge, conversations and customer relationships. In one considered workspace.</p></div><JadeSculpture /><small>Voice intelligence, refined.</small></aside>
+    <AuthLayout>
       <div className="auth-card">
         <div className="auth-brand">
           <div className="auth-brand-mark"><AcousticMark size={30} /></div>
-          <span className="auth-wordmark">VoxAI</span>
+          <span className="auth-wordmark">VVnT SeQuor</span>
         </div>
         {!sent ? <>
           <h1>Reset your password</h1>
-          <p>Enter the email address linked to your VoxAI workspace.</p>
+          <p>Enter the email address linked to your VVnT SeQuor account.</p>
           <form onSubmit={handleSubmit} className="auth-form">
             <label className="field-label" htmlFor="reset-email">Email</label>
             <input id="reset-email" className="field-input" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" autoFocus />
@@ -58,6 +59,6 @@ export default function ForgotPasswordPage() {
         {!sent && <p className="auth-switch"><Link href="/login"><ArrowLeft size={14} /> Back to sign in</Link></p>}
         {sent && <p className="auth-switch">Didn&apos;t receive an email? <button type="button" onClick={() => setSent(false)}>Try again</button></p>}
       </div>
-    </div>
+    </AuthLayout>
   );
 }

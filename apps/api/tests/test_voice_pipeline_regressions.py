@@ -42,6 +42,30 @@ def test_vad_preserves_odd_websocket_frame_boundaries_and_ignores_silence():
     assert all(len(event.speech_buffer) % 2 == 0 for event in all_events if event.speech_buffer)
 
 
+def test_vad_emits_throttled_call_scoped_pcm_diagnostics(monkeypatch):
+    from app.voice_pipeline import vad as vad_module
+
+    records = []
+    monkeypatch.setattr(vad_module.logger, "info", lambda event, **fields: records.append((event, fields)))
+    detector = SileroVADDetector(call_id="diagnostic-test", diagnostics_interval_seconds=0.25)
+    detector._estimate_probability = lambda _frame: 0.1
+    pcm = struct.pack("<512h", *([1300] * 512))
+
+    detector.process_chunk(pcm)
+    detector.process_chunk(pcm)
+
+    diagnostic = next(fields for event, fields in records if event == "plivo_vad_frame_diagnostic")
+    assert diagnostic["call_id"] == "diagnostic-test"
+    assert diagnostic["sample_rate"] == 16000
+    assert diagnostic["frame_bytes"] == 1024
+    assert diagnostic["rms"] == 1300.0
+    assert diagnostic["zcr"] == 0.0
+    assert diagnostic["speech_probability"] == 0.1
+    assert diagnostic["threshold"] == detector.threshold
+    assert diagnostic["backend"] in {"silero_onnx", "silero_pytorch", "energy_fallback"}
+    assert "audio" not in diagnostic
+
+
 @pytest.mark.asyncio
 async def test_groq_stt_passes_hindi_and_keeps_short_valid_speech(monkeypatch):
     request = {}
@@ -226,7 +250,7 @@ def test_vad_provider_status_is_truthful_and_piper_voice_mapping_is_configured()
     assert "Silero VAD ONNX" in status or "Energy fallback" in status or "Silero VAD PyTorch" in status
     from app.providers.voice.tts.piper import voice_id_for_language
 
-    assert voice_id_for_language("en") == "en_GB-aru-medium"
+    assert voice_id_for_language("en") == "en_US-kristin-medium"
     assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
 
 

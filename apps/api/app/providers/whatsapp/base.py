@@ -114,14 +114,41 @@ class MetaCloudAPIWhatsAppProvider(WhatsAppProvider):
 
     def verify_webhook_signature(self, *, headers: dict, body: bytes) -> bool:
         signature = headers.get("x-hub-signature-256", "")
-        if not signature.startswith("sha256="):
+        if not settings.WHATSAPP_APP_SECRET.strip() or not signature.startswith("sha256="):
             return False
         expected = "sha256=" + hmac.new(settings.WHATSAPP_APP_SECRET.encode(), body, hashlib.sha256).hexdigest()
         return hmac.compare_digest(signature, expected)
 
 
-def get_whatsapp_provider(provider_name: str) -> WhatsAppProvider:
+def configured_whatsapp_provider_name() -> str:
+    """Resolve the sender and webhook provider from one canonical setting."""
+    mode = str(getattr(settings, "WHATSAPP_PROVIDER_MODE", "") or "").strip().lower()
+    if mode:
+        if mode in {"live", "meta", "meta_cloud_api"}:
+            return "meta_cloud_api"
+        return mode
+    legacy = str(getattr(settings, "WHATSAPP_PROVIDER", "mock") or "mock").strip().lower()
+    return "meta_cloud_api" if legacy in {"live", "meta", "meta_cloud_api"} else legacy
+
+
+def whatsapp_provider_ready(provider_name: Optional[str] = None) -> tuple[bool, str]:
+    name = provider_name or configured_whatsapp_provider_name()
+    if name == "mock":
+        return True, "mock_mode"
+    if name != "meta_cloud_api":
+        return False, "unsupported_provider"
+    if not settings.WHATSAPP_ACCESS_TOKEN.strip() or not settings.WHATSAPP_PHONE_NUMBER_ID.strip():
+        return False, "credentials_missing"
+    return True, "configured"
+
+
+def get_whatsapp_provider(provider_name: Optional[str] = None) -> WhatsAppProvider:
+    provider_name = provider_name or configured_whatsapp_provider_name()
+    if str(provider_name).strip().lower() in {"live", "meta"}:
+        provider_name = "meta_cloud_api"
     require_mock_provider(provider_name, "WhatsApp")
     if provider_name == "meta_cloud_api":
         return MetaCloudAPIWhatsAppProvider()
-    return MockWhatsAppProvider()
+    if provider_name == "mock":
+        return MockWhatsAppProvider()
+    raise ValueError("Unsupported WhatsApp provider mode.")

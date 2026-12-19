@@ -1,0 +1,34 @@
+{
+  "errors": [],
+  "failedResources": [],
+  "blockedRequests": [],
+  "checks": [
+    {
+      "name": "auth-diagnostic",
+      "overflow": false,
+      "brokenImages": [],
+      "fonts": "loaded",
+      "productionIndicator": false,
+      "width": 1440,
+      "height": 900,
+      "editorial": {
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "rect": {
+          "x": 202.40625,
+          "y": 130,
+          "width": 480,
+          "height": 640,
+          "top": 130,
+          "right": 682.40625,
+          "bottom": 770,
+          "left": 202.40625
+        },
+        "text": "VoxAIVoice Intelligence OSCONSIDERED CONNECTIONSEv"
+      }
+    }
+  ],
+  "timing": [],
+  "requests": []
+}

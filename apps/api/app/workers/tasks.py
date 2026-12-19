@@ -19,6 +19,168 @@ CALL_JOB_LOCK_LEASE_SECONDS = 600
 DIAL_REQUEST_STARTED = "dial_request_started"
 
 
+@celery_app.task(bind=True, max_retries=5, name="app.workers.tasks.dispatch_sales_email_notification")
+def dispatch_sales_email_notification(self, notification_id: str):
+    async def go():
+        from app.models.scheduling import SalesEmailNotification
+        from app.services.sales_email_notification_service import _send_smtp
+        async with AsyncSessionLocal() as db:
+            try:
+                row_id = uuid.UUID(notification_id)
+            except (ValueError, TypeError):
+                return "invalid_notification_id"
+            row = (await db.execute(select(SalesEmailNotification).where(
+                SalesEmailNotification.id == row_id
+            ).with_for_update())).scalar_one_or_none()
+            if row is None or row.status == "sent":
+                return "already_sent_or_missing"
+            try:
+                row.attempts += 1
+                _send_smtp([address.strip() for address in row.recipients.split(",") if address.strip()],
+                           row.subject, row.body)
+                row.status = "sent"
+                row.error = None
+                await db.commit()
+                return "sent"
+            except Exception as exc:
+                await db.rollback()
+                fresh = (await db.execute(select(SalesEmailNotification).where(
+                    SalesEmailNotification.id == row_id
+                ).with_for_update())).scalar_one_or_none()
+                if fresh:
+                    fresh.attempts += 1
+                    fresh.status = "failed"
+                    fresh.error = type(exc).__name__[:120]
+                    await db.commit()
+                raise RuntimeError(f"Sales email delivery failed ({type(exc).__name__}).") from None
+    try:
+        return _run(go())
+    except Exception as exc:
+        logger.warning("sales_email_delivery_failed", notification_id=notification_id, error_type=type(exc).__name__)
+        if self.request.retries >= self.max_retries:
+            raise
+        raise self.retry(exc=RuntimeError(f"Sales email retry ({type(exc).__name__})."),
+                         countdown=min(5 * (2 ** self.request.retries), 300)) from None
+
+
+@celery_app.task(name="app.workers.tasks.dispatch_queued_sales_email_notifications")
+def dispatch_queued_sales_email_notifications():
+    async def go():
+        from app.models.scheduling import SalesEmailNotification
+        async with AsyncSessionLocal() as db:
+            ids = (await db.execute(select(SalesEmailNotification.id).where(
+                SalesEmailNotification.status == "queued"
+            ).order_by(SalesEmailNotification.created_at.asc()).limit(100))).scalars().all()
+            for notification_id in ids:
+                try:
+                    dispatch_sales_email_notification.delay(str(notification_id))
+                except Exception as exc:
+                    logger.warning("sales_email_dispatch_deferred", notification_id=str(notification_id),
+                                   error_type=type(exc).__name__)
+            return len(ids)
+    return _run(go())
+
+
+@celery_app.task(bind=True, max_retries=5, name="app.workers.tasks.dispatch_whatsapp_message")
+def dispatch_whatsapp_message(self, message_id: str):
+    """Send one committed outbox row; row locking serializes concurrent retries."""
+    async def go():
+        import json
+        from app.models.scheduling import WhatsAppMessage
+        from app.providers.whatsapp.base import (
+            WhatsAppProviderError, get_whatsapp_provider, whatsapp_provider_ready,
+        )
+
+        async with AsyncSessionLocal() as db:
+            try:
+                message_uuid = uuid.UUID(message_id)
+            except (TypeError, ValueError):
+                return "invalid_message_id"
+            message = (await db.execute(select(WhatsAppMessage).where(
+                WhatsAppMessage.id == message_uuid
+            ).with_for_update())).scalar_one_or_none()
+            if message is None:
+                return "message_not_found"
+            if message.status in {"sent", "delivered", "read"}:
+                return "already_sent"
+            from app.services.whatsapp_notification_service import outbox_notification_is_still_eligible
+            details = json.loads(message.body or "{}")
+            event_type = details.get("event_type") if isinstance(details, dict) else None
+            if not await outbox_notification_is_still_eligible(db, message, event_type):
+                message.status = "failed"
+                message.error = "eligibility_or_consent_changed"
+                await db.commit()
+                return "notification_no_longer_eligible"
+            ready, reason = whatsapp_provider_ready(message.provider)
+            if not ready:
+                message.status = "failed"
+                message.error = reason
+                await db.commit()
+                return "provider_not_ready"
+            try:
+                parameters = details.get("parameters", []) if isinstance(details, dict) else []
+                if not isinstance(parameters, list) or any(not isinstance(item, str) for item in parameters):
+                    raise ValueError("invalid template parameters")
+                provider = get_whatsapp_provider(message.provider)
+                result = await provider.send_template(
+                    to_number=message.to_number,
+                    template_name=message.template_name or "",
+                    language=settings.WHATSAPP_TEMPLATE_LANGUAGE,
+                    parameters=parameters,
+                )
+                message.provider_message_id = result.provider_message_id
+                message.status = result.status
+                message.error = None
+                await db.commit()
+                logger.info("whatsapp_notification_sent", message_id=message_id,
+                            tenant_id=str(message.tenant_id), provider=message.provider)
+                return "sent"
+            except Exception as exc:
+                await db.rollback()
+                # Persist a sanitized failure marker, never provider response bodies or payloads.
+                fresh = (await db.execute(select(WhatsAppMessage).where(
+                    WhatsAppMessage.id == message_uuid
+                ).with_for_update())).scalar_one_or_none()
+                if fresh is not None:
+                    fresh.status = "failed"
+                    fresh.error = type(exc).__name__[:120]
+                    await db.commit()
+                if isinstance(exc, WhatsAppProviderError) and not exc.retryable:
+                    return "provider_rejected"
+                # Provider exceptions may include raw response bodies. Never
+                # propagate those into Celery failure logs or retry metadata.
+                raise RuntimeError(f"WhatsApp send failed ({type(exc).__name__}).") from None
+
+    try:
+        return _run(go())
+    except Exception as exc:
+        logger.warning("whatsapp_notification_send_failed", message_id=message_id,
+                       error_type=type(exc).__name__)
+        if self.request.retries >= self.max_retries:
+            raise
+        safe_error = RuntimeError(f"WhatsApp notification dispatch error ({type(exc).__name__}).")
+        raise self.retry(exc=safe_error, countdown=min(5 * (2 ** self.request.retries), 300)) from None
+
+
+@celery_app.task(name="app.workers.tasks.dispatch_queued_whatsapp_notifications")
+def dispatch_queued_whatsapp_notifications():
+    """Recover outbox rows committed when the broker was temporarily unavailable."""
+    async def go():
+        from app.models.scheduling import WhatsAppMessage
+        async with AsyncSessionLocal() as db:
+            rows = (await db.execute(select(WhatsAppMessage.id).where(
+                WhatsAppMessage.status == "queued"
+            ).order_by(WhatsAppMessage.created_at.asc()).limit(100))).scalars().all()
+            for queued_id in rows:
+                try:
+                    dispatch_whatsapp_message.delay(str(queued_id))
+                except Exception as exc:
+                    logger.warning("whatsapp_notification_dispatch_deferred", message_id=str(queued_id),
+                                   error_type=type(exc).__name__)
+            return len(rows)
+    return _run(go())
+
+
 def _plivo_post_call_llm_mode() -> str:
     """Use the configured Groq analysis provider when the active stream uses it."""
     if settings.LLM_PROVIDER_MODE != "mock":
@@ -184,6 +346,13 @@ def run_crm_sync(self, tenant_id: str, connection_id: str, job_type: str = "incr
         async with AsyncSessionLocal() as db:
             conn = (await db.execute(select(CRMConnection).where(CRMConnection.id == uuid.UUID(connection_id),
                                                                  CRMConnection.tenant_id == uuid.UUID(tenant_id)))).scalar_one()
+            # File uploads are represented by a pseudo-connection for CRM display
+            # only; the imported rows are already persisted by lead_import_service.
+            # They have no CRM provider to synchronize and must not enter retries.
+            if conn.provider == "file_import":
+                logger.info("run_crm_sync_skipped_local_import", tenant_id=tenant_id,
+                            connection_id=connection_id, job_type=job_type)
+                return
             job = await crm_service.run_sync_job(db, conn.tenant_id, conn, job_type)
             logger.info("run_crm_sync_complete", tenant_id=tenant_id, connection_id=connection_id, job_type=job_type,
                         new_leads=job.records_created)
@@ -226,9 +395,9 @@ def dispatch_due_call_jobs():
         async with AsyncSessionLocal() as db:
             now = datetime.now(timezone.utc)
             rows = (await db.execute(select(CallJob.id).where(_call_job_claimable_filter(CallJob, now))
-                                     .order_by(CallJob.priority, CallJob.scheduled_at).limit(50))).scalars().all()
+                                     .order_by(CallJob.priority, CallJob.scheduled_at, CallJob.id).limit(1))).scalars().all()
             return [str(j) for j in rows]
-    for job_id in _run(go()):  # fan out outside the event loop
+    for job_id in _run(go()):  # one queue head per tick; dispatch also enforces the global slot
         dial_call.delay(job_id)
 
 
@@ -361,6 +530,28 @@ def process_plivo_post_call_pipeline(self, call_id: str):
                 select(CallAnalysis).where(CallAnalysis.call_id == call.id)
             )).scalar_one_or_none()
             if analysis is not None:
+                from app.services.whatsapp_notification_service import (
+                    enqueue_whatsapp_notification, should_notify_interested_outcome,
+                )
+                if should_notify_interested_outcome(analysis):
+                    queued = await enqueue_whatsapp_notification(
+                        db, tenant_id=call.tenant_id, lead_id=call.lead_id,
+                        call_id=call.id, event_type="interested",
+                    )
+                    logger.info("whatsapp_post_call_notification_evaluated", call_id=call_id,
+                                queued=bool(queued.get("queued")), reason=queued.get("reason"),
+                                existing_analysis=True)
+                    from app.services.sales_email_notification_service import enqueue_interested
+                    try:
+                        email_result = await enqueue_interested(
+                            db, tenant_id=call.tenant_id, lead_id=call.lead_id, call_id=call.id
+                        )
+                        logger.info("sales_email_interested_evaluated", call_id=call_id,
+                                    queued=bool(email_result.get("queued")), reason=email_result.get("reason"))
+                    except Exception as email_exc:
+                        await db.rollback()
+                        logger.warning("sales_email_interested_enqueue_failed", call_id=call_id,
+                                       error_type=type(email_exc).__name__)
                 return "already_processed"
             event = (await db.execute(
                 select(CallEvent).where(
@@ -413,7 +604,33 @@ def process_plivo_post_call_pipeline(self, call_id: str):
                     transcript_persisted=True,
                 )
                 return "transcript_persisted_analysis_unconfigured"
-            await execute_post_call_pipeline(db, call, segments, full_text=full_text, llm_mode=llm_mode)
+            _, completed_analysis = await execute_post_call_pipeline(
+                db, call, segments, full_text=full_text, llm_mode=llm_mode
+            )
+            from app.services.whatsapp_notification_service import (
+                enqueue_whatsapp_notification, should_notify_interested_outcome,
+            )
+            if should_notify_interested_outcome(completed_analysis):
+                result = await enqueue_whatsapp_notification(
+                    db,
+                    tenant_id=call.tenant_id,
+                    lead_id=call.lead_id,
+                    call_id=call.id,
+                    event_type="interested",
+                )
+                logger.info("whatsapp_post_call_notification_evaluated", call_id=call_id,
+                            queued=bool(result.get("queued")), reason=result.get("reason"))
+                try:
+                    from app.services.sales_email_notification_service import enqueue_interested
+                    email_result = await enqueue_interested(
+                        db, tenant_id=call.tenant_id, lead_id=call.lead_id, call_id=call.id
+                    )
+                    logger.info("sales_email_interested_evaluated", call_id=call_id,
+                                queued=bool(email_result.get("queued")), reason=email_result.get("reason"))
+                except Exception as email_exc:
+                    await db.rollback()
+                    logger.warning("sales_email_interested_enqueue_failed", call_id=call_id,
+                                   error_type=type(email_exc).__name__)
             return "processed"
 
     try:
@@ -426,7 +643,8 @@ def process_plivo_post_call_pipeline(self, call_id: str):
 
 
 def settings_provider() -> str:
-    return settings.TELEPHONY_PROVIDER_MODE
+    from app.core.vobiz_config import active_telephony_provider
+    return active_telephony_provider(settings.TELEPHONY_PROVIDER_MODE)
 
 
 @celery_app.task

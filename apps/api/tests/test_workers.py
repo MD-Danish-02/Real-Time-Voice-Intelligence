@@ -43,8 +43,95 @@ def _signup(c):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-def test_sync_creates_leads_and_automation_queues_calls_then_dispatch_dials():
+def test_global_queue_dispatches_only_one_due_job_per_tick(monkeypatch):
+    """Offline scheduler regression: no DB, Redis, Celery broker or provider."""
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+    from app.workers import tasks
+
+    job_id = uuid.uuid4()
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = [job_id]
+    session = MagicMock()
+    session.__aenter__ = AsyncMock(return_value=session)
+    session.__aexit__ = AsyncMock(return_value=False)
+    session.execute = AsyncMock(return_value=result)
+    monkeypatch.setattr(tasks, "AsyncSessionLocal", lambda: session)
+    monkeypatch.setattr(tasks, "_run", asyncio.run)
+    enqueue = MagicMock()
+    monkeypatch.setattr(tasks.dial_call, "delay", enqueue)
+
+    tasks.dispatch_due_call_jobs.run()
+
+    enqueue.assert_called_once_with(str(job_id))
+    query = session.execute.await_args.args[0]
+    assert query._limit_clause.value == 1
+    assert [str(column) for column in query._order_by_clauses] == [
+        "call_jobs.priority", "call_jobs.scheduled_at", "call_jobs.id",
+    ]
+    session.commit.assert_not_called()  # scheduling alone cannot consume attempts or claim jobs
+
+
+def test_global_queue_duplicate_worker_delivery_cannot_reclaim_dispatched_job(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+    from app.workers import tasks
+    from app.services import call_service
+
+    session = MagicMock()
+    session.__aenter__ = AsyncMock(return_value=session)
+    session.__aexit__ = AsyncMock(return_value=False)
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = None  # already claimed/dispatched
+    session.execute = AsyncMock(return_value=result)
+    monkeypatch.setattr(tasks, "AsyncSessionLocal", lambda: session)
+    monkeypatch.setattr(tasks, "_run", asyncio.run)
+    dispatch = AsyncMock()
+    monkeypatch.setattr(call_service, "dispatch_call_job", dispatch)
+
+    tasks.dial_call.run(str(uuid.uuid4()))
+
+    dispatch.assert_not_awaited()
+    session.commit.assert_not_called()
+    query = session.execute.await_args.args[0]
+    assert query._for_update_arg.skip_locked is True
+
+
+def test_file_import_reconciliation_skips_unsupported_crm_provider(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+    from app.workers import tasks
+    from app.services import crm_service
+
+    connection = SimpleNamespace(provider="file_import", tenant_id=uuid.uuid4())
+    result = MagicMock()
+    result.scalar_one.return_value = connection
+    session = MagicMock()
+    session.__aenter__ = AsyncMock(return_value=session)
+    session.__aexit__ = AsyncMock(return_value=False)
+    session.execute = AsyncMock(return_value=result)
+    run_sync = AsyncMock(side_effect=AssertionError("local imports must not run CRM sync"))
+    monkeypatch.setattr(tasks, "AsyncSessionLocal", lambda: session)
+    monkeypatch.setattr(tasks, "_run", asyncio.run)
+    monkeypatch.setattr(crm_service, "run_sync_job", run_sync)
+
+    tasks.run_crm_sync.run(str(connection.tenant_id), str(uuid.uuid4()), "reconciliation")
+
+    run_sync.assert_not_awaited()
+
+
+def test_sync_creates_leads_and_automation_queues_calls_then_dispatch_dials(monkeypatch):
     from app.workers.tasks import dial_call, dispatch_due_call_jobs, run_crm_sync
+    from app.services import call_service
+    from app.providers.telephony.base import DialResult
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    # Integration data is isolated by conftest; telephony remains fake.
+    dial = AsyncMock(return_value=DialResult(provider_call_id="synthetic", status="queued", raw={}))
+    monkeypatch.setattr(call_service, "_outbound_pipeline_blocker", lambda *args: None)
+    monkeypatch.setattr(call_service, "get_telephony_provider", lambda name: SimpleNamespace(dial=dial))
     with TestClient(app) as c:
         h = _signup(c)
         c.put("/api/v1/tenants/business-rules", headers=h, json={
@@ -64,11 +151,17 @@ def test_sync_creates_leads_and_automation_queues_calls_then_dispatch_dials():
             assert db.execute(text("select count(*) from automation_run_logs where trigger_event='lead.created'")).scalar() == 4
         dispatch_due_call_jobs.delay()                                # -> dial_call per job (mock telephony)
         calls = c.get("/api/v1/calls", headers=h).json()
-        assert calls["total"] == 4 and all(i["status"] == "dialing" for i in calls["items"])
+        assert calls["total"] == 1 and calls["items"][0]["status"] == "dialing"
+        dial.assert_awaited_once()
         with eng.begin() as db:
-            assert db.execute(text("select count(*) from call_jobs where status='dispatched'")).scalar() == 4
-        dispatch_due_call_jobs.delay()                                # nothing pending -> no double dial
-        assert c.get("/api/v1/calls", headers=h).json()["total"] == 4
+            assert db.execute(text("select count(*) from call_jobs where status='dispatched'")).scalar() == 1
+            assert db.execute(text("select count(*) from call_jobs where status='pending'")).scalar() == 3
+            assert db.execute(text("select count(*) from lead_call_state where attempt_count=0")).scalar() == 3
+        dispatch_due_call_jobs.delay()  # active provider call keeps every remaining lead pending
+        assert c.get("/api/v1/calls", headers=h).json()["total"] == 1
+        dial.assert_awaited_once()
+        with eng.begin() as db:
+            assert db.execute(text("select count(*) from call_jobs where status='pending'")).scalar() == 3
 
 
 def test_due_callback_is_requeued_via_eligibility():

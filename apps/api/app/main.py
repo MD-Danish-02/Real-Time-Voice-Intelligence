@@ -39,7 +39,18 @@ async def _warm_piper_in_background(app: FastAPI) -> None:
             settings.PIPER_HINDI_VOICE: voices["hi"],
             settings.PIPER_ENGLISH_VOICE: voices["en"],
         })
-        greeting_results = await warmup_plivo_greetings(voices)
+        configured_identity = tuple(
+            value for value in (settings.VOICE_AGENT_NAME, settings.VOICE_COMPANY_NAME)
+            if isinstance(value, str) and value.strip()
+        )
+        greeting_results = await warmup_plivo_greetings(
+            voices,
+            proper_names=configured_identity,
+            agent_name=settings.VOICE_AGENT_NAME or None,
+            company_name=settings.VOICE_COMPANY_NAME or None,
+            spoken_company_name=settings.VOICE_COMPANY_NAME or None,
+            gender=settings.VOICE_AGENT_GENDER,
+        )
         vad_started = time.perf_counter()
         from app.voice_pipeline.vad import warmup_silero_vad
 
@@ -121,7 +132,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.APP_NAME, version="1.0.0", lifespan=lifespan,
-              description="Multi-tenant AI Voice Automation Platform API.")
+              description="VVnT SeQuor voice and customer engagement API.")
 app.add_middleware(BaseHTTPMiddleware, dispatch=api_rate_limit_middleware)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=settings.CORS_ORIGINS, allow_credentials=True,

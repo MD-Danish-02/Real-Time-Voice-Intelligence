@@ -1,7 +1,9 @@
 'use client';
 
 import Image from 'next/image';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useId } from 'react';
+import { FileSpreadsheet, Plug, FileCode2 } from 'lucide-react';
+import { providerPresentation } from '@/lib/providers';
 
 export function AcousticMark({ size = 28 }: { size?: number }) {
   return (
@@ -13,87 +15,63 @@ export function AcousticMark({ size = 28 }: { size?: number }) {
 }
 
 export function AcousticRibbon() {
-  return (
-    <svg className="acoustic-ribbon" viewBox="0 0 640 120" fill="none" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id="ribbon-jade" x1="20" y1="35" x2="590" y2="82" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#A6C9B6" stopOpacity=".12" />
-          <stop offset=".48" stopColor="#408B70" stopOpacity=".66" />
-          <stop offset="1" stopColor="#A9C8B1" stopOpacity=".12" />
-        </linearGradient>
-        <linearGradient id="ribbon-gold" x1="40" y1="80" x2="610" y2="42" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#C7AA78" stopOpacity=".08" />
-          <stop offset=".55" stopColor="#C7AA78" stopOpacity=".62" />
-          <stop offset="1" stopColor="#D8C39C" stopOpacity=".12" />
-        </linearGradient>
-      </defs>
-      <path className="ribbon-fill" fill="url(#ribbon-jade)" d="M0 62C75 58 91 26 159 33c72 7 72 68 153 59 69-8 78-74 150-67 69 6 100 45 178 26v34c-82 24-113-12-184-19-72-7-78 53-151 58C222 131 216 73 155 69 91 65 66 91 0 92V62Z" />
-      <path className="ribbon-thread" stroke="url(#ribbon-jade)" d="M0 73C88 65 104 29 164 39s76 55 147 48 83-66 151-58 105 43 178 24" />
-      <path className="ribbon-thread ribbon-thread-gold" stroke="url(#ribbon-gold)" d="M14 82c69 0 100-34 157-38 72-5 78 61 150 57 66-4 94-59 156-61 66-2 97 34 164 19" />
-      <path className="ribbon-thread ribbon-thread-fine" d="M0 69c83-1 112-28 168-26 67 2 76 55 147 53 66-2 88-57 153-57 63 0 100 36 173 23" />
-    </svg>
-  );
+  const ref=useRef<SVGSVGElement>(null);
+  useEffect(()=>{
+    const element=ref.current;if(!element)return;
+    const observer=new IntersectionObserver(([entry])=>element.classList.toggle('art-visible',entry.isIntersecting));
+    observer.observe(element);
+    const visibility=()=>element.classList.toggle('art-hidden',document.hidden);
+    document.addEventListener('visibilitychange',visibility);
+    return ()=>{observer.disconnect();document.removeEventListener('visibilitychange',visibility);};
+  },[]);
+  return <svg ref={ref} className="acoustic-ribbon" viewBox="0 0 640 160" fill="none" aria-hidden="true">
+    {Array.from({length: 28}, (_, i) => <path key={i} d={`M-20 ${76+i*.65} C100 ${-25+i*4}, 180 ${176-i*3}, 296 ${85+i*.3} S450 ${20+i*3}, 660 ${70+i*.9}`} stroke={i%4===0?'#C3A16C':'#44836A'} strokeWidth={i%4===0?1.1:.7} opacity={.16+(i%5)*.09} />)}
+  </svg>;
 }
 
 export function JadeSculpture() {
-  return (
-    <div className="jade-sculpture" role="img" aria-label="Decorative jade glass sphere with an acoustic waveform">
-      <span className="sphere-glint" />
-      <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
-        <defs>
-          <radialGradient id="sphere-core" cx="35%" cy="27%" r="75%">
-            <stop offset="0" stopColor="#E9F4E5" stopOpacity=".93" />
-            <stop offset=".18" stopColor="#A7C8AE" stopOpacity=".87" />
-            <stop offset=".48" stopColor="#39775B" stopOpacity=".94" />
-            <stop offset=".78" stopColor="#0B4838" stopOpacity=".98" />
-            <stop offset="1" stopColor="#062D25" />
-          </radialGradient>
-          <radialGradient id="sphere-shine" cx="28%" cy="22%" r="66%">
-            <stop stopColor="#FFFDF1" stopOpacity=".92" />
-            <stop offset=".12" stopColor="#FFFDF1" stopOpacity=".32" />
-            <stop offset=".5" stopColor="#FFFDF1" stopOpacity="0" />
-          </radialGradient>
-          <clipPath id="sphere-clip"><circle cx="100" cy="100" r="91" /></clipPath>
-          <filter id="wave-glow" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-        </defs>
-        <circle cx="100" cy="100" r="91" fill="url(#sphere-core)" />
-        <g clipPath="url(#sphere-clip)">
-          <ellipse cx="78" cy="47" rx="62" ry="31" fill="url(#sphere-shine)" transform="rotate(-32 78 47)" />
-          <path d="M1 106c28-2 25-13 46-11s20 17 36 10 14-34 27-34 11 58 23 58 12-43 23-43 14 28 28 24 13-13 25-13" stroke="#D4F0D5" strokeOpacity=".58" strokeWidth="15" filter="url(#wave-glow)" />
-          <path d="M1 106c28-2 25-13 46-11s20 17 36 10 14-34 27-34 11 58 23 58 12-43 23-43 14 28 28 24 13-13 25-13" stroke="#ECF6DE" strokeWidth="2.3" strokeLinecap="round" />
-          <path d="M4 108c34 0 35-7 58-4s30 6 48 4 26-7 43-5 29 7 44 4" stroke="#B3D9BE" strokeOpacity=".7" strokeWidth="1" />
-          <circle cx="46" cy="95" r="2" fill="#F8F4DD" /><circle cx="155" cy="110" r="1.8" fill="#E5EBCB" />
-        </g>
-        <circle cx="100" cy="100" r="91" fill="none" stroke="#F5F1DC" strokeOpacity=".68" strokeWidth="1.2" />
-        <ellipse cx="72" cy="42" rx="31" ry="12" fill="#FFFDF1" fillOpacity=".56" transform="rotate(-34 72 42)" />
-        <ellipse cx="137" cy="156" rx="37" ry="8" fill="#B8D8BC" fillOpacity=".16" transform="rotate(-26 137 156)" />
-      </svg>
-    </div>
-  );
+  const id=useId().replace(/:/g, '');
+  const ref=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const element=ref.current; if(!element) return;
+    const observer=new IntersectionObserver(([entry])=>element.classList.toggle('art-visible',entry.isIntersecting));
+    observer.observe(element);
+    const visibility=()=>element.classList.toggle('art-hidden',document.hidden);
+    document.addEventListener('visibilitychange',visibility);
+    return ()=>{observer.disconnect();document.removeEventListener('visibilitychange',visibility);};
+  },[]);
+  return <div ref={ref} className="jade-sculpture" role="img" aria-label="Translucent jade sphere with suspended acoustic strands" onPointerMove={event=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const r=event.currentTarget.getBoundingClientRect();event.currentTarget.style.setProperty('--tilt-x',((event.clientY-r.top)/r.height*6-3)+'deg');event.currentTarget.style.setProperty('--tilt-y',((event.clientX-r.left)/r.width*8-4)+'deg');}} onPointerLeave={event=>{event.currentTarget.style.setProperty('--tilt-x','0deg');event.currentTarget.style.setProperty('--tilt-y','0deg');}}>
+    <svg viewBox="0 0 240 250" fill="none" aria-hidden="true">
+      <defs>
+        <radialGradient id={id+'core'} cx="33%" cy="23%" r="80%"><stop stopColor="#EBF1D9" stopOpacity=".72"/><stop offset=".26" stopColor="#A8C8AE" stopOpacity=".68"/><stop offset=".52" stopColor="#36775F" stopOpacity=".9"/><stop offset=".82" stopColor="#0C4537"/><stop offset="1" stopColor="#062C25"/></radialGradient>
+        <radialGradient id={id+'light'} cx="28%" cy="20%" r="75%"><stop stopColor="#FFFFEF" stopOpacity=".8"/><stop offset=".32" stopColor="#ECF4DB" stopOpacity=".05"/><stop offset=".72" stopColor="#377E63" stopOpacity="0"/><stop offset="1" stopColor="#B2D6AE" stopOpacity=".65"/></radialGradient>
+        <linearGradient id={id+'wave'} x1="15" x2="225" gradientUnits="userSpaceOnUse"><stop stopColor="#80BDA0" stopOpacity=".1"/><stop offset=".35" stopColor="#D5F5D5"/><stop offset=".6" stopColor="#FFF0CB"/><stop offset="1" stopColor="#7BBF9B" stopOpacity=".1"/></linearGradient>
+        <filter id={id+'blur'}><feGaussianBlur stdDeviation="5"/></filter>
+        <clipPath id={id+'clip'}><circle cx="120" cy="116" r="96"/></clipPath>
+      </defs>
+      <ellipse cx="122" cy="230" rx="65" ry="9" fill="#123F2E" opacity=".19" filter={`url(#${id}blur)`}/>
+      <circle cx="120" cy="116" r="96" fill={`url(#${id}core)`}/>
+      <g clipPath={`url(#${id}clip)`}>
+        <path d="M30 95 C40 8 128 20 186 56 C143 28 82 37 60 102" fill="#F4F4DA" opacity=".2" filter={`url(#${id}blur)`}/>
+        {Array.from({length:23},(_,i)=><path key={i} d={`M12 ${123+i*.35} C47 ${108+i},56 ${136-i},76 119 S91 ${56+i*2.3},108 112 S125 ${172-i*2.2},141 118 S161 ${76+i*1.3},177 116 S204 132,228 116`} stroke={`url(#${id}wave)`} strokeWidth={i===11?1.5:.65} opacity={i===11?.95:.3}/>) }
+        <path d="M43 170 C92 220 166 198 197 153" stroke="#A9D6B8" strokeWidth="12" opacity=".2" filter={`url(#${id}blur)`}/>
+        <circle cx="120" cy="116" r="95" fill={`url(#${id}light)`}/>
+        <path d="M45 71 C63 39 95 27 127 29" stroke="#FFFDE7" strokeWidth="2" opacity=".68" strokeLinecap="round"/>
+        <path d="M189 162 Q173 197 129 207" stroke="#D7C59C" opacity=".45"/>
+      </g>
+    </svg>
+  </div>;
 }
 
 export function Wordmark() {
-  return <span className="porcelain-wordmark"><AcousticMark size={29} /><span><strong>VoxAI</strong><small>Voice Intelligence OS</small></span></span>;
+  return <span className="porcelain-wordmark"><AcousticMark size={29} /><span><strong>VVnT SeQuor</strong><small>Voice Assistant</small></span></span>;
 }
 
-const providerAssets: Record<string, string> = {
-  google: '/googlesheets.svg',
-  googlesheets: '/googlesheets.svg',
-  hubspot: '/hubspot.svg',
-  salesforce: '/salesforce.svg',
-  zoho: '/zoho.svg',
-  pipedrive: '/pipedrive.svg',
-  excel: '/microsoftexcel.svg',
-  microsoft_excel: '/microsoftexcel.svg',
-  plivo: '/plivo.svg',
-};
-
 export function ProviderLogo({ name }: { name: string }) {
-  const key = name.toLowerCase().replace(/[\s-]+/g, '_');
-  const src = providerAssets[key] ?? providerAssets[key.replaceAll('_', '')];
-  return src
-    ? <Image className="provider-logo" src={src} alt={`${name} logo`} width={24} height={24} />
-    : <span className="provider-logo-fallback" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>;
+  const provider = providerPresentation(name);
+  if (provider.src) return <Image className="provider-logo" src={provider.src} alt={provider.label + ' logo'} width={80} height={32} loading="eager" />;
+  const Icon = provider.key === 'csv' ? FileSpreadsheet : provider.key === 'customapi' ? FileCode2 : Plug;
+  return <span className="source-icon" role="img" aria-label={provider.label}><Icon size={22} /></span>;
 }
 
 export function SummaryBars({

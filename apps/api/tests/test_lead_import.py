@@ -4,6 +4,7 @@ import uuid
 from sqlalchemy import create_engine, text
 
 from app.core.config import settings
+from app.services.lead_import_service import auto_map_columns, validate_and_dedupe_rows
 
 
 def _xlsx_bytes(rows: list[list[str]]) -> bytes:
@@ -29,6 +30,16 @@ ROWS = [
     ["Chetan Dev", "not-a-phone", "", "", ""],             # invalid: bad phone
     ["Deepa Iyer", "98765 00001", "", "", ""],             # duplicate of row 1 (same number, different formatting)
 ]
+
+
+def test_lead_import_rejects_scientific_and_corrupted_phone_values():
+    mapping = {"Full Name": "name", "Phone Number": "phone", "Company Name": "company"}
+    assert auto_map_columns(["Full Name", "Phone Number", "Company Name"]) == mapping
+    results = validate_and_dedupe_rows([
+        {"Full Name": "Lead A", "Phone Number": "9.18883E+11", "Company Name": "Example Co"},
+        {"Full Name": "Lead B", "Phone Number": "9170700000000000", "Company Name": "Example Co"},
+    ], mapping, set())
+    assert all(result.errors and result.normalized is None for result in results)
 
 
 async def _upload_and_preview(client, headers, data: bytes, filename: str):
@@ -68,6 +79,9 @@ async def test_csv_preview_and_full_pipeline_real_stats(client, tenant_a):
     assert leads.json()["total"] == 2
     names = {l["name"] for l in leads.json()["items"]}
     assert names == {"Asha Rao", "Bilal Khan"}
+    imported_by_name = {lead["name"]: lead for lead in leads.json()["items"]}
+    assert imported_by_name["Asha Rao"]["company"] == "Rao Textiles"
+    assert imported_by_name["Asha Rao"]["phone"] == "919876500001"
 
     status_poll = await client.get(f"/api/v1/leads/import/{p['job_id']}", headers=tenant_a)
     assert status_poll.json()["status"] == "completed"

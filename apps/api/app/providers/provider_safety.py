@@ -8,7 +8,7 @@ _mocked_transport_providers: ContextVar[frozenset[str]] = ContextVar(
     "mocked_transport_providers", default=frozenset()
 )
 _MOCK_TRANSPORT_UNIT_PROVIDERS = frozenset({
-    "custom_api", "google_sheets", "groq_whisper", "plivo",
+    "custom_api", "google_sheets", "groq_whisper", "plivo", "vobiz",
 })
 
 

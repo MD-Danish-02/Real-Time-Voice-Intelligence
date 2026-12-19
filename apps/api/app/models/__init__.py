@@ -9,11 +9,12 @@ from app.models.call import (  # noqa
     Call, CallEvent, Transcript, TranscriptSegment, Recording, CallAnalysis,
 )
 from app.models.scheduling import (  # noqa
-    CallJob, Callback, Meeting, WhatsAppMessage, AutomationRule, AutomationRunLog,
+    CallJob, OutboundDailyUsage, Callback, Meeting, WhatsAppMessage, SalesEmailNotification, AutomationRule, AutomationRunLog,
 )
 from app.models.knowledge import KnowledgeDocument, KnowledgeChunk  # noqa
 from app.models.import_job import LeadImportJob  # noqa
 from app.models.integration import IntegrationCredential  # noqa
+from app.models.inbound_number import InboundNumber  # noqa
 
 __all__ = [
     "Base", "Tenant", "TenantBusinessRules",
@@ -21,7 +22,8 @@ __all__ = [
     "CRMConnection", "CRMSyncJob", "CRMEvent",
     "Lead", "LeadCallState",
     "Call", "CallEvent", "Transcript", "TranscriptSegment", "Recording", "CallAnalysis",
-    "CallJob", "Callback", "Meeting", "WhatsAppMessage", "AutomationRule", "AutomationRunLog",
+    "CallJob", "OutboundDailyUsage", "Callback", "Meeting", "WhatsAppMessage", "SalesEmailNotification", "AutomationRule", "AutomationRunLog",
     "IntegrationCredential",
+    "InboundNumber",
     "KnowledgeDocument", "KnowledgeChunk", "LeadImportJob",
 ]

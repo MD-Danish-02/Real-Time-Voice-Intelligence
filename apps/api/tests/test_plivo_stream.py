@@ -44,6 +44,9 @@ from app.voice_pipeline.plivo_stream import (
     _load_adapter_factory,
     build_plivo_pipeline,
     greeting_for_language,
+    normalize_lead_name,
+    normalize_piper_speech_text,
+    repair_mojibake_text,
     validate_stream_adapter_configuration,
     validate_start_event,
 )
@@ -76,30 +79,127 @@ def test_stream_answer_xml_is_secure_bidirectional_mulaw(monkeypatch):
 
 
 def test_plivo_greetings_use_configured_riya_feminine_persona_and_allow_male_override():
-    english = greeting_for_language("en")
-    hinglish = greeting_for_language("hinglish")
-    hindi = greeting_for_language("hi")
+    english = greeting_for_language("en", agent_name="Riya")
+    hinglish = greeting_for_language("hinglish", agent_name="Riya")
+    hindi = greeting_for_language("hi", agent_name="Riya")
 
     assert "Riya" in english
-    assert "Riya bol rahi hoon" in hinglish
-    assert "Riya" in hindi
-    assert "बोल रही हूँ" in hindi
-    assert "Rohan bol raha hoon" in greeting_for_language(
+    assert "\u0930\u093f\u092f\u093e, your organization se bol rahi hoon" in hinglish
+    assert "\u0930\u093f\u092f\u093e" in hindi
+    assert "\u0930\u093f\u092f\u093e" in hindi
+    assert "\u092c\u094b\u0932 \u0930\u0939\u0940 \u0939\u0942\u0901" in hindi
+    assert "Rohan, your organization se bol raha hoon" in greeting_for_language(
         "hinglish", agent_name="Rohan", gender="male"
     )
 
 
-@pytest.mark.parametrize("language", ["en", "hinglish", "hi"])
-def test_plivo_opening_greeting_uses_available_lead_name(language):
-    greeting = greeting_for_language(language, lead_name="  Aman   Sharma ")
-    assert "Aman Sharma" in greeting
+@pytest.mark.parametrize("language,service_terms,permission", [
+    ("en", ("assessment", "implementation", "managed services", "AI", "cybersecurity", "compliance"), "Do you have two minutes"),
+    ("hinglish", ("assessment", "implementation", "managed services", "AI", "cybersecurity", "compliance"), "Kya abhi do minute"),
+    ("hi", ("असेसमेंट", "इम्प्लीमेंटेशन", "मैनेज्ड सर्विसेज़", "AI", "साइबर सुरक्षा", "कंप्लायंस"), "क्या अभी"),
+])
+def test_outbound_service_first_greeting_keeps_identity_permission_and_inbound_separate(
+    monkeypatch, language, service_terms, permission,
+):
+    monkeypatch.setattr(settings, "VOICE_COMPANY_NAME", "VVnT SeQuor")
+    greeting = greeting_for_language(language, agent_name="Riya", company_name="VVnT SeQuor", lead_name="Caller")
+    assert "VVnT SeQuor" in greeting and "Caller" in greeting
+    # The opening stays brief; assessment/implementation detail belongs after permission.
+    assert all(term in greeting for term in service_terms[-3:])
+    assert len(greeting.split()) < 55
+    assert permission in greeting and greeting.index(service_terms[-3]) < greeting.index(permission)
+    inbound = greeting_for_language(language, agent_name="Riya", company_name="VVnT SeQuor", direction="inbound")
+    assert not any(term in inbound for term in service_terms)
+    custom = greeting_for_language(language, agent_name="Custom", company_name="Other Organization")
+    assert not any(term in custom for term in service_terms)
 
 
-@pytest.mark.parametrize("lead_name", [None, "", "   ", "Direct Dial", "<unknown>", "null"])
-def test_plivo_opening_greeting_falls_back_for_missing_or_placeholder_lead_name(lead_name):
-    greeting = greeting_for_language("en", lead_name=lead_name)
-    assert greeting.startswith("Hi!")
+def test_inbound_greeting_does_not_assume_stored_caller_name_and_asks_neutrally():
+    greeting = greeting_for_language(
+        "hi", agent_name="Riya", company_name="VVnT SeQuor",
+        spoken_company_name="VVnT SeQuor", gender="female",
+        lead_name="Existing Record Name", direction="inbound",
+    )
+    assert "Existing Record Name" not in greeting
+    assert "\u0930\u093f\u092f\u093e" in greeting and "VVnT SeQuor" in greeting
+    assert "\u0928\u093e\u092e" in greeting
+    assert "\u0930\u093f\u092f\u093e" in greeting
+    assert "क्या मदद कर सकती हूँ?" in greeting
+
+
+def test_hindi_greeting_transliterates_only_riya_and_preserves_custom_agent_names():
+    outbound = greeting_for_language("hi", agent_name="rIyA")
+    inbound = greeting_for_language("hi", agent_name="Riya", direction="inbound")
+    custom = greeting_for_language("hi", agent_name="Aarav")
+    english = greeting_for_language("en", agent_name="Riya")
+
+    assert "\u0930\u093f\u092f\u093e" in outbound
+    assert "\u0930\u093f\u092f\u093e" in inbound
+    assert "Aarav" in custom
+    assert "Riya" in english
+
+
+@pytest.mark.parametrize(
+    ("raw_name", "expected_name"),
+    [
+        ("  Maya   Patel  ", "Maya Patel"),
+        (" <b>Maya</b> @ Patel!! ", "Maya Patel"),
+        ("  John O'Connor!! ", "John O'Connor"),
+        ("A.   R. Rahman", "A. R. Rahman"),
+        ("Danish", "Danish"),
+        ("Aarav", "Aarav"),
+        ("  Zo\u00eb   Martin-Smith  ", "Zo\u00eb Martin-Smith"),
+        ("डॉ. आरव मेहता", "डॉ. आरव मेहता"),
+        ("  Ana Mar\u00eda Garc\u00eda  ", "Ana Mar\u00eda Garc\u00eda"),
+        ("李 小龍", "李 小龍"),
+    ],
+)
+@pytest.mark.parametrize("language", ["hinglish", "hi", "en"])
+def test_plivo_dynamic_lead_names_are_normalized_for_greetings_and_tts(
+    raw_name, expected_name, language
+):
+    normalized_name = normalize_lead_name(raw_name)
+    assert normalized_name == expected_name
+    greeting = greeting_for_language(
+        language,
+        lead_name=raw_name,
+        company_name="VVnT Sequor",
+        spoken_company_name="VVnT Sequor",
+    )
+    assert expected_name in greeting
+    assert f"{expected_name}!" in greeting
+    assert "\ufffd" not in greeting
+
+    voice = "en_US-kristin-medium" if language == "en" else "hi_IN-priyamvada-medium"
+    speech = normalize_piper_speech_text(
+        greeting,
+        voice,
+        proper_names=(raw_name, "VVnT Sequor"),
+        phonetic_english=(language != "en"),
+    )
+    if language == "en" or not expected_name.isascii():
+        assert expected_name in speech
+    else:
+        assert expected_name not in speech
+        assert any("\u0900" <= char <= "\u097f" for char in speech)
+    assert "Denis" not in speech
+    if language == "en":
+        assert "V V N T Sequor" in speech
+    else:
+        assert "VVnT Sequor" not in speech
+    assert "\ufffd" not in speech
+
+
+@pytest.mark.parametrize(
+    "lead_name",
+    [None, "", "   ", "Direct Dial", "<unknown>", "{{lead_name}}", "[customer name]", "null", "N/A"],
+)
+@pytest.mark.parametrize("language", ["hinglish", "hi", "en"])
+def test_plivo_opening_greeting_omits_missing_or_placeholder_lead_names(lead_name, language):
+    assert normalize_lead_name(lead_name) == ""
+    greeting = greeting_for_language(language, lead_name=lead_name)
     assert "Direct Dial" not in greeting
+    assert "unknown" not in greeting.casefold()
 
 
 @pytest.mark.asyncio
@@ -119,6 +219,30 @@ async def test_model_hangup_action_waits_for_tts_stopped_frame():
 
     hangup.assert_awaited_once_with("conversation_complete")
     processor.push_frame.assert_awaited_once_with(stopped, FrameDirection.DOWNSTREAM)
+
+
+@pytest.mark.asyncio
+async def test_interruption_cancels_queued_hangup_and_keeps_conversation_open():
+    hangup = AsyncMock()
+    processor = PlivoCallActionProcessor(call_id="interrupted-closing", hangup_handler=hangup)
+    processor.push_frame = AsyncMock()
+    processor._start_interruption = AsyncMock()
+    processor.stop_all_metrics = AsyncMock()
+
+    await processor.process_frame(
+        PlivoHangupRequestedFrame(reason="conversation_complete"),
+        FrameDirection.DOWNSTREAM,
+    )
+    interruption = InterruptionFrame()
+    await processor.process_frame(interruption, FrameDirection.DOWNSTREAM)
+    await processor.process_frame(
+        TTSStoppedFrame(context_id="closing"), FrameDirection.DOWNSTREAM
+    )
+
+    hangup.assert_not_awaited()
+    forwarded = [call.args[0] for call in processor.push_frame.await_args_list]
+    assert forwarded[0] is interruption
+    assert isinstance(forwarded[1], TTSStoppedFrame)
 
 
 @pytest.mark.asyncio
@@ -225,7 +349,7 @@ async def test_structured_callback_action_persists_call_scoped_callback(monkeypa
 
     result = await plivo_routes._schedule_plivo_callback(
         str(call_id),
-        callback_at_iso="2026-12-01T15:30:00+05:30",
+        callback_at_iso="2027-12-01T15:30:00+05:30",
         reason="caller requested later contact",
     )
 
@@ -235,7 +359,7 @@ async def test_structured_callback_action_persists_call_scoped_callback(monkeypa
     assert callback.call_id == call_id
     assert callback.lead_id == lead_id
     assert callback.tenant_id == tenant_id
-    assert callback.callback_at.isoformat() == "2026-12-01T10:00:00+00:00"
+    assert callback.callback_at.isoformat() == "2027-12-01T10:00:00+00:00"
     assert call_state.callback_at == callback.callback_at
     assert call_state.calling_status == "callback_scheduled"
     db.commit.assert_awaited_once()
@@ -387,6 +511,9 @@ def test_pipeline_adapter_hooks_accept_explicit_pipecat_processors(monkeypatch):
     monkeypatch.setattr(settings, "PLIVO_STREAM_USE_HOSTED_STT", False)
     monkeypatch.setattr(settings, "PLIVO_STREAM_USE_HOSTED_LLM", False)
     class ConfiguredProcessor(FrameProcessor):
+        def configure_call_context(self, **kwargs):
+            self.call_context = kwargs
+
         def configure_grounding_provider(self, _provider, **_kwargs):
             self.grounding_provider_configured = True
 
@@ -404,6 +531,10 @@ def test_pipeline_adapter_hooks_accept_explicit_pipecat_processors(monkeypatch):
         transport,
         call_id="call-1",
         piper_voices={"hi": object(), "en": object()},
+        agent_name="Riya",
+        company_name="VVnT Sequor",
+        spoken_company_name="Vee Vee en tee Sequor",
+        lead_name="  Maya Patel  ",
         stt_processor=stt,
         llm_processor=llm,
         grounding_provider=lambda _text: {"knowledge": [], "call_context": {}},
@@ -411,13 +542,19 @@ def test_pipeline_adapter_hooks_accept_explicit_pipecat_processors(monkeypatch):
 
     assert pipeline is captured["frames"]
     assert selected_stt is stt and selected_llm is llm
+    assert stt.call_context["company_name"] == "VVnT Sequor"
+    assert stt.call_context["lead_name"] == "Maya Patel"
     assert pipeline[1] is stt and pipeline[4] is llm
     assert isinstance(pipeline[2], stream_module.TranscriptionLanguageRouter)
     assert isinstance(pipeline[3], CallTranscriptCaptureProcessor)
     assert isinstance(pipeline[5], CallTranscriptCaptureProcessor)
     assert pipeline[3].segments is transcript.segments is pipeline[5].segments
     assert isinstance(tts, PiperPipecatTTSService)
+    assert "Maya Patel" in tts.proper_names
     assert tts.language_state is pipeline[2].state
+    assert tts.proper_names == (
+        "Maya Patel", "VVnT Sequor", "Vee Vee en tee Sequor", "Riya"
+    )
     assert isinstance(transcript, CallTranscriptCaptureProcessor)
 
 
@@ -428,7 +565,7 @@ async def test_stt_language_updates_per_call_piper_voice_routing():
 
     assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
     assert voice_id_for_language("hinglish") == "hi_IN-priyamvada-medium"
-    assert voice_id_for_language("en") == "en_GB-aru-medium"
+    assert voice_id_for_language("en") == "en_US-kristin-medium"
 
     state = TranscriptionLanguageState()
     router = TranscriptionLanguageRouter(state, call_id="call-language")
@@ -539,18 +676,69 @@ async def test_stt_language_updates_per_call_piper_voice_routing():
 def test_piper_speech_normalization_keeps_transcript_separate_and_pronounces_hinglish():
     from app.voice_pipeline.plivo_stream import normalize_piper_speech_text
 
-    canonical_text = "Namaste Riya, main aapko VVnT SeQuor ki pricing bataungi. ₹500 on 2026-11-25."
-    speech_text = normalize_piper_speech_text(canonical_text, "hi")
+    canonical_text = "Namaste Riya, main aapko VVnT SeQuor ki pricing bataungi. \u20b9500 on 2026-11-25."
+    speech_text = normalize_piper_speech_text(
+        canonical_text, "hi", proper_names=("Riya", "VVnT SeQuor"), phonetic_english=True
+    )
 
-    assert "नमस्ते रिया" in speech_text
-    assert "मैं आपको" in speech_text
-    assert "वी वी एन टी" in speech_text
-    assert "सीक्वोर" in speech_text
-    assert "रुपये" in speech_text
-    assert "५००" in speech_text
-    assert "२०२६-११-२५" in speech_text
+    assert "\u0928\u092e\u0938\u094d\u0924\u0947" in speech_text
+    assert "\u092e\u0948\u0902 \u0906\u092a\u0915\u094b" in speech_text
+    assert "Riya" not in speech_text and "VVnT SeQuor" not in speech_text
+    assert "\u0930\u0941\u092a\u092f\u0947" in speech_text
+    assert "\u096b\u0966\u0966" in speech_text
+    assert "\u0968\u0966\u0968\u096c-\u0967\u0967-\u0968\u096b" in speech_text
+    assert "\u00e0\u00a4" not in speech_text
     assert canonical_text.startswith("Namaste Riya")
-    assert "pricing" in speech_text
+    assert "\u092a\u094d\u0930\u093e\u0907\u0938\u093f\u0902\u0917" in speech_text
+
+
+def test_dynamic_multiword_names_and_company_are_prepared_as_hindi_speech():
+    spoken = normalize_piper_speech_text(
+        "Parveen Kumar Arora and Bhawna Narula from VVnT SeQuor can help.",
+        "hi_IN-priyamvada-medium",
+        proper_names=("Parveen Kumar Arora", "Bhawna Narula", "VVnT SeQuor"),
+        phonetic_english=True,
+    )
+    assert "Parveen Kumar Arora" not in spoken
+    assert "Bhawna Narula" not in spoken
+    assert "VVnT SeQuor" not in spoken
+    assert not any(marker in spoken for marker in ("(", ")", "**", "__"))
+    assert any("\u0900" <= char <= "\u097f" for char in spoken)
+
+
+def test_speech_text_repairs_common_mojibake_without_changing_valid_unicode():
+    source = "I'm here; don't worry, VVnT Sequor's team said you'd be fine. नमस्ते।"
+    broken = "ІГÇÖm here; donÇÖt worry, VVnT SequorÇÖs team said yourÇÖd be fine. नमस्ते।"
+    assert repair_mojibake_text(broken) == "I’m here; don’t worry, VVnT Sequor’s team said you’d be fine. नमस्ते।"
+    assert normalize_piper_speech_text(source, "en_US-kristin-medium") == source.replace("VVnT Sequor", "V V N T Sequor")
+    assert "नमस्ते" in normalize_piper_speech_text("ΓÇÖनमस्ते", "hi_IN-priyamvada-medium")
+
+
+def test_speech_prep_keeps_email_and_cleans_acronym_punctuation_for_tts_only():
+    canonical = "We follow GDPR), VAPT, DPDPA, ISO, and VNC. Email privacy.team@example.com."
+    speech = normalize_piper_speech_text(canonical, "en")
+    assert "GDPR)," not in speech
+    assert "G D P R" in speech and "V A P T" in speech and "D P D P A" in speech
+    assert "I S O" in speech and "V N C" in speech
+    assert "privacy.team@example.com" in speech
+    assert canonical.startswith("We follow GDPR),")
+
+
+def test_tts_cleanup_removes_duplicate_sentences_and_unnatural_symbol_runs():
+    from app.voice_pipeline.plivo_stream import clean_spoken_markdown_and_dashes
+
+    cleaned = clean_spoken_markdown_and_dashes(
+        "\u0939\u092e \u0938\u0947\u0935\u093e \u0926\u0947\u0924\u0947 \u0939\u0948\u0902\u0964 "
+        "\u0939\u092e \u0938\u0947\u0935\u093e \u0926\u0947\u0924\u0947 \u0939\u0948\u0902\u0964 "
+        "Website: platform & support"
+    )
+    assert cleaned.count("\u0939\u092e \u0938\u0947\u0935\u093e \u0926\u0947\u0924\u0947 \u0939\u0948\u0902") == 1
+    assert "Website" in cleaned and "platform" in cleaned and "support" in cleaned
+    assert ":" not in cleaned and "&" not in cleaned
+    assert "(\u092c\u093e\u0924\u091a\u0940\u0924 \u0938\u092e\u093e\u092a\u094d\u0924)" not in clean_spoken_markdown_and_dashes(
+        "Thank you. (\u092c\u093e\u0924\u091a\u0940\u0924 \u0938\u092e\u093e\u092a\u094d\u0924)"
+    )
+    assert "Thank you." in clean_spoken_markdown_and_dashes("Thank you. (\u092c\u093e\u0924\u091a\u0940\u0924 \u0938\u092e\u093e\u092a\u094d\u0924)")
 
 
 @pytest.mark.asyncio
@@ -568,6 +756,57 @@ async def test_piper_ignores_empty_speak_frames_without_creating_audio_context()
 
 
 @pytest.mark.asyncio
+async def test_piper_context_outcome_suppresses_only_contexts_without_synthesis():
+    class SilentPiperVoice(FakePiperVoice):
+        def synthesize(self, text):
+            self.synthesized.append(text)
+            return iter(())
+
+    service = PiperPipecatTTSService(
+        {"hi": SilentPiperVoice(), "en": FakePiperVoice()},
+        call_id="no-spurious-tts-error", language="hi",
+    )
+    service.push_error = AsyncMock()
+
+    await service._record_context_audio_outcome("unrequested-context", False)
+    service.push_error.assert_not_awaited()
+
+    frames = [frame async for frame in service.run_tts("Namaste", "empty-piper-context")]
+    assert frames == []
+    await service._record_context_audio_outcome("empty-piper-context", False)
+    service.push_error.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_piper_audio_context_completion_does_not_emit_empty_audio_error():
+    service = PiperPipecatTTSService(
+        {"hi": FakePiperVoice(), "en": FakePiperVoice()},
+        call_id="audio-context-complete", language="hi",
+    )
+    service.push_error = AsyncMock()
+    frames = [frame async for frame in service.run_tts("Namaste", "audio-context")]
+    assert any(isinstance(frame, TTSAudioRawFrame) for frame in frames)
+
+    await service._record_context_audio_outcome("audio-context", True)
+    service.push_error.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_piper_cancelled_empty_context_is_suppressed_as_expected():
+    service = PiperPipecatTTSService(
+        {"hi": FakePiperVoice(), "en": FakePiperVoice()},
+        call_id="cancelled-context", language="hi",
+    )
+    service.push_error = AsyncMock()
+    service._piper_contexts.add("cancelled-context-id")
+    service._piper_contexts.discard("cancelled-context-id")
+
+    await service._record_context_audio_outcome("cancelled-context-id", False)
+
+    service.push_error.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_transcript_capture_records_real_stt_and_assistant_text_frames():
     capture = CallTranscriptCaptureProcessor(call_id="call-1")
     capture.push_frame = AsyncMock()
@@ -580,6 +819,139 @@ async def test_transcript_capture_records_real_stt_and_assistant_text_frames():
     assert [segment["speaker"] for segment in capture.segments] == ["customer", "ai"]
     assert [segment["text"] for segment in capture.segments] == ["Namaste", "Hello, this is Rohan."]
     assert capture.push_frame.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_transcript_capture_checkpoints_each_finalized_turn_without_blocking_forwarding():
+    persist = AsyncMock()
+    capture = CallTranscriptCaptureProcessor(call_id="call-checkpoint", persist_callback=persist)
+    capture.push_frame = AsyncMock()
+    caller_frame = TranscriptionFrame(text="Hello", user_id="call-checkpoint", timestamp="now", finalized=True)
+    await capture.process_frame(caller_frame, FrameDirection.DOWNSTREAM)
+    await capture.process_frame(TTSSpeakFrame("How can I help?"), FrameDirection.DOWNSTREAM)
+
+    assert [item["ordinal"] for item in capture.segments] == [0, 1]
+    assert capture.segments[0]["started_at_ms"] < capture.segments[1]["started_at_ms"]
+    assert persist.await_args_list[0].args == ([capture.segments[0]],)
+    assert persist.await_args_list[1].args == ([capture.segments[1]],)
+    assert capture.push_frame.await_args_list[0].args[0] is caller_frame
+    assert capture.push_frame.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_terminal_status_callback_flushes_active_capture_without_stopping_stream(monkeypatch):
+    call_id = uuid.uuid4()
+    call = SimpleNamespace(
+        id=call_id,
+        telephony_provider="plivo",
+        status=CallStatus.COMPLETED.value,
+    )
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = call
+    db = MagicMock()
+    db.execute = AsyncMock(return_value=result)
+    db.commit = AsyncMock()
+    monkeypatch.setattr(plivo_routes, "verify_call_webhook_signature", lambda *_: True)
+    monkeypatch.setattr(plivo_routes, "verify_plivo_request", AsyncMock(return_value=True))
+    from app.services import call_service
+    monkeypatch.setattr(call_service, "reconcile_terminal_call_state", AsyncMock())
+    persist = AsyncMock()
+    enqueue = AsyncMock(return_value=True)
+    monkeypatch.setattr(plivo_routes, "_persist_plivo_stream_transcript", persist)
+    monkeypatch.setattr(plivo_routes, "_enqueue_plivo_post_call_if_ready", enqueue)
+    active_turns = [{"speaker": "customer", "text": "Hi", "ordinal": 0}]
+    plivo_routes._ACTIVE_PLIVO_TRANSCRIPT_CAPTURES[str(call_id)] = active_turns
+    body = b"CallStatus=completed&Duration=12"
+    received = False
+
+    async def receive():
+        nonlocal received
+        if not received:
+            received = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        return {"type": "http.disconnect"}
+
+    path = f"/api/v1/plivo/status/{call_id}"
+    request = Request({
+        "type": "http", "http_version": "1.1", "method": "POST", "path": path,
+        "raw_path": path.encode(), "query_string": b"", "headers": [(b"content-type", b"application/x-www-form-urlencoded")],
+        "scheme": "https", "server": ("voice.example.test", 443), "client": ("127.0.0.1", 12345), "root_path": "",
+    }, receive)
+
+    try:
+        assert await plivo_routes.plivo_status_callback(str(call_id), request, db) == {"ok": True}
+    finally:
+        plivo_routes._ACTIVE_PLIVO_TRANSCRIPT_CAPTURES.pop(str(call_id), None)
+
+    persist.assert_awaited_once_with(str(call_id), list(active_turns))
+    enqueue.assert_awaited_once_with(call_id)
+
+
+@pytest.mark.asyncio
+async def test_stream_transcript_checkpoint_upserts_call_rows_idempotently(monkeypatch):
+    from app.models.call import Call, CallEvent, Transcript, TranscriptSegment
+
+    call_id, tenant_id = uuid.uuid4(), uuid.uuid4()
+    call = SimpleNamespace(
+        id=call_id, tenant_id=tenant_id, telephony_provider="plivo", transcript_id=None,
+    )
+    store = {"event": None, "transcript": None, "segments": {}}
+
+    class Result:
+        def __init__(self, value):
+            self.value = value
+        def scalar_one_or_none(self):
+            return self.value
+        def scalars(self):
+            return self
+        def first(self):
+            return self.value
+
+    class FakeDB:
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *_args):
+            return False
+        async def execute(self, query):
+            entity = query.column_descriptions[0]["entity"]
+            if entity is Call:
+                return Result(call)
+            if entity is CallEvent:
+                return Result(store["event"])
+            if entity is Transcript:
+                return Result(store["transcript"])
+            raise AssertionError(f"Unexpected entity: {entity}")
+        async def get(self, model, key):
+            if model is Transcript:
+                return store["transcript"] if call.transcript_id == key else None
+            if model is TranscriptSegment:
+                return store["segments"].get(key)
+            return None
+        def add(self, item):
+            if isinstance(item, CallEvent):
+                store["event"] = item
+            elif isinstance(item, Transcript):
+                store["transcript"] = item
+            elif isinstance(item, TranscriptSegment):
+                store["segments"][item.id] = item
+        async def flush(self):
+            if store["transcript"] is not None and store["transcript"].id is None:
+                store["transcript"].id = uuid.uuid4()
+        async def commit(self):
+            pass
+
+    monkeypatch.setattr(plivo_routes, "AsyncSessionLocal", FakeDB)
+    turns = [
+        {"speaker": "customer", "text": "Namaste", "ordinal": 0, "started_at_ms": 10},
+        {"speaker": "ai", "text": "Hello", "ordinal": 1, "started_at_ms": 20},
+    ]
+    await plivo_routes._persist_plivo_stream_transcript(str(call_id), turns)
+    await plivo_routes._persist_plivo_stream_transcript(str(call_id), turns)
+
+    assert call.transcript_id == store["transcript"].id
+    assert store["transcript"].full_text == "Namaste\nHello"
+    assert len(store["segments"]) == 2
+    assert [item["ordinal"] for item in json.loads(store["event"].payload_json)] == [0, 1]
 
 
 @pytest.mark.asyncio
@@ -1240,8 +1612,19 @@ async def test_piper_greeting_warmup_caches_resampled_audio_after_plivo_serializ
         "hi": FakePiperVoice(sample_rate=22050, payload=b"\x01\x00" * 22050),
         "en": FakePiperVoice(sample_rate=22050, payload=b"\x02\x00" * 22050),
     }
-    metrics = await plivo_stream.warmup_plivo_greetings(voices)
-    greeting = plivo_stream.greeting_for_language("hi")
+    proper_names = ("Aria", "Northstar Example")
+    metrics = await plivo_stream.warmup_plivo_greetings(
+        voices,
+        proper_names=proper_names,
+        agent_name="Aria",
+        company_name="Northstar Example",
+        spoken_company_name="Northstar Example",
+        gender="female",
+    )
+    greeting = plivo_stream.greeting_for_language(
+        "hi", agent_name="Aria", company_name="Northstar Example",
+        spoken_company_name="Northstar Example", gender="female",
+    )
     cached = plivo_stream.get_cached_greeting_audio(
         text=greeting, voice=settings.PIPER_HINDI_VOICE, language="hi"
     )
@@ -1251,12 +1634,31 @@ async def test_piper_greeting_warmup_caches_resampled_audio_after_plivo_serializ
     assert metrics["hi"]["synthesis_ms"] >= 0
     assert metrics["hi"]["serialization_ms"] >= 0
     assert voices["hi"].synthesized == [
-        plivo_stream.normalize_piper_speech_text(greeting, "hi")
+        plivo_stream.normalize_piper_speech_text(
+            greeting, "hi", proper_names=proper_names, phonetic_english=True
+        )
     ]
-    english_greeting = plivo_stream.greeting_for_language("en")
+    english_greeting = plivo_stream.greeting_for_language(
+        "en", agent_name="Aria", company_name="Northstar Example",
+        spoken_company_name="Northstar Example", gender="female",
+    )
     assert voices["en"].synthesized == [
-        plivo_stream.normalize_piper_speech_text(english_greeting, "en")
+        plivo_stream.normalize_piper_speech_text(english_greeting, "en", proper_names=proper_names)
     ]
+
+
+def test_hindi_piper_phonetic_mode_transliterates_general_english_terms_and_dynamic_identity():
+    speech = normalize_piper_speech_text(
+        "Website platform services are available.",
+        "hi",
+        proper_names=("Aarav Example",),
+        phonetic_english=True,
+    )
+    assert "वेबसाइट" in speech
+    assert "प्लेटफ़ॉर्म" in speech
+    assert "सर्विसेज़" in speech
+    assert "Aarav Example" not in speech
+    assert all(not token.isascii() for token in speech.split())
 
 
 @pytest.mark.asyncio
@@ -1541,11 +1943,13 @@ def test_signed_fastapi_websocket_stream_accepts_generated_url_and_handles_stop(
 
     monkeypatch.setattr(plivo_routes, "AsyncSessionLocal", FakeDB)
 
+    FakeDB.commit = AsyncMock()  # verified stream transition is durably committed
     fake_voices = {
         "hi": FakePiperVoice(payload=struct.pack("<3200h", *([120] * 3200))),
         "en": FakePiperVoice(payload=struct.pack("<3200h", *([120] * 3200))),
     }
     import app.voice_pipeline.plivo_stream as stream_module
+    stream_module._GREETING_AUDIO_CACHE.clear()
     asyncio.run(stream_module.warmup_plivo_greetings(fake_voices))
 
     monkeypatch.setattr(stream_module, "validate_stream_adapter_configuration", lambda: None)
@@ -1559,7 +1963,7 @@ def test_signed_fastapi_websocket_stream_accepts_generated_url_and_handles_stop(
                 await self.push_frame(
                     TranscriptionFrame(
                         text="Caller asks for a demo",
-                        user_id=call_id,
+                        user_id=str(call_id),
                         timestamp="now",
                         finalized=True,
                     ),

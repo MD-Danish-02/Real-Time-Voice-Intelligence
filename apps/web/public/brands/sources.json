@@ -1,0 +1,52 @@
+{
+  "sources": {
+    "simpleIcons": "https://github.com/simple-icons/simple-icons/tree/11.15.0/icons",
+    "pipedrive": "https://github.com/gilbarbara/logos/blob/main/logos/pipedrive.svg",
+    "plivo": "https://www.plivo.com/images/plivo-logo.svg",
+    "inter": "https://github.com/google/fonts/tree/main/ofl/inter",
+    "fullColor": "https://github.com/gilbarbara/logos/tree/main/logos (pipedrive, zoho, salesforce, google-icon, google-calendar)"
+  },
+  "license": "Simple Icons and gilbarbara/logos: CC0-1.0. Brand trademarks remain with their respective owners; used for provider identification. Plivo: official brand asset, trademark retained. Inter: SIL OFL 1.1.",
+  "assets": [
+    {
+      "file": "google.svg",
+      "bytes": 1344
+    },
+    {
+      "file": "googlecalendar.svg",
+      "bytes": 5651
+    },
+    {
+      "file": "googlesheets.svg",
+      "bytes": 459
+    },
+    {
+      "file": "hubspot.svg",
+      "bytes": 678
+    },
+    {
+      "file": "microsoftexcel.svg",
+      "bytes": 578
+    },
+    {
+      "file": "pipedrive.svg",
+      "bytes": 12607
+    },
+    {
+      "file": "plivo.svg",
+      "bytes": 4789
+    },
+    {
+      "file": "salesforce.svg",
+      "bytes": 18292
+    },
+    {
+      "file": "whatsapp.svg",
+      "bytes": 1231
+    },
+    {
+      "file": "zoho.svg",
+      "bytes": 7903
+    }
+  ]
+}

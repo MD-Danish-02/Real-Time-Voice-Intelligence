@@ -256,18 +256,23 @@ export const crmApi = {
 
 function normalizeLead(row: Record<string, unknown>): Lead {
   const state = (row.call_state && typeof row.call_state === 'object' ? row.call_state : {}) as Record<string, unknown>;
+  const attemptCount = Number(row.attempt_count ?? state.attempt_count ?? 0);
+  const rawCallingStatus = String(row.calling_status ?? state.calling_status ?? 'not_called');
+  const callingStatus = rawCallingStatus === 'called' && attemptCount < 1 ? 'not_called' : rawCallingStatus;
   return {
     id: String(row.id), name: (row.name as string | null) ?? null, phone: (row.phone as string | null) ?? null,
+    phone_valid: row.phone_valid !== false,
     normalized_phone: (row.normalized_phone as string | null) ?? null, email: (row.email as string | null) ?? null,
     company: (row.company as string | null) ?? null, crm_status: (row.crm_status as string | null) ?? null,
     source_type: String(row.source_type ?? row.crm_provider ?? 'manual'),
     created_at: String(row.created_at ?? ''), updated_at: String(row.updated_at ?? row.created_at ?? ''),
-    calling_status: String(row.calling_status ?? state.calling_status ?? 'not_called'),
-    eligible: Boolean(row.eligible ?? state.eligible), attempt_count: Number(row.attempt_count ?? state.attempt_count ?? 0),
+    calling_status: callingStatus,
+    eligible: Boolean(row.eligible ?? state.eligible), attempt_count: attemptCount,
     do_not_call: Boolean(row.do_not_call ?? state.do_not_call),
     custom_fields: (row.custom_fields as Record<string, unknown> | undefined) ?? {},
     call_state: row.call_state && typeof row.call_state === 'object' ? {
-      calling_status: String(state.calling_status ?? 'not_called'), attempt_count: Number(state.attempt_count ?? 0),
+      calling_status: String(state.calling_status ?? 'not_called') === 'called' && Number(state.attempt_count ?? 0) < 1
+        ? 'not_called' : String(state.calling_status ?? 'not_called'), attempt_count: Number(state.attempt_count ?? 0),
       do_not_call: Boolean(state.do_not_call), eligible: Boolean(state.eligible),
       last_call_at: (state.last_call_at as string | null) ?? null,
       last_call_result: (state.last_call_result as string | null) ?? null,
@@ -302,6 +307,9 @@ export const leadApi = {
     const result = await apiFetch<Record<string, unknown>>(`/api/v1/leads/${id}`);
     if (!result.ok) return result;
     return { ok: true, data: normalizeLead(result.data) as LeadDetail };
+  },
+  delete(id: string): Promise<ApiResult<{ deleted: boolean; lead_id: string }>> {
+    return apiFetch(`/api/v1/leads/${id}`, { method: 'DELETE' });
   },
   eligibility(id: string): Promise<ApiResult<LeadEligibility>> {
     return apiFetch<LeadEligibility>(`/api/v1/leads/${id}/eligibility`);

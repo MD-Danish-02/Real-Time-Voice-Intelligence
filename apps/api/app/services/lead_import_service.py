@@ -175,7 +175,7 @@ def validate_and_dedupe_rows(
                 seen_in_file.add(normalized_phone)
                 result.normalized = NormalizedLead(
                     provider_lead_id=f"import-{uuid.uuid4().hex}",
-                    name=name, phone=phone_raw, email=email, company=mapped.get("company") or None,
+                    name=name, phone=normalized_phone, email=email, company=mapped.get("company") or None,
                     crm_status=mapped.get("status") or "New", crm_updated_at=datetime.now(timezone.utc),
                     raw={"source": mapped.get("source") or "file_import", "notes": mapped.get("notes") or "",
                         **raw, "custom_fields": {k: v for k, v in raw.items() if k not in mapping}},

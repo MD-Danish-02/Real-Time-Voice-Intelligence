@@ -14,12 +14,12 @@ import asyncio
 
 def test_hindi_and_english_piper_models_are_configured_independently():
     assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
-    assert voice_id_for_language("en") == "en_GB-aru-medium"
+    assert voice_id_for_language("en") == "en_US-kristin-medium"
 
 
 def test_voice_and_language_mapping():
     assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
-    assert voice_id_for_language("en") == "en_GB-aru-medium"
+    assert voice_id_for_language("en") == "en_US-kristin-medium"
     assert GroqWhisperSTTProvider(language="hi").language == "hi"
     assert GroqWhisperSTTProvider(language="en").language == "en"
     service = object.__new__(PiperPipecatTTSService)

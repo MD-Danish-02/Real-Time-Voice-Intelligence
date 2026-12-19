@@ -1,0 +1,6 @@
+/** Direction counts are disjoint; no historical or conversion data is inferred. */
+export function CallDistribution({ inbound, outbound }: { inbound: number; outbound: number }) {
+  const total=inbound+outbound;
+  const share=total ? inbound/total : 0;
+  return <div className="call-distribution"><svg viewBox="0 0 160 160" role="img" aria-label={total ? `${inbound.toLocaleString()} inbound and ${outbound.toLocaleString()} outbound calls` : 'No recorded call directions'}><circle cx="80" cy="80" r="61" fill="none" stroke="#E7E5DC" strokeWidth="13"/>{total>0&&<><circle cx="80" cy="80" r="61" fill="none" stroke="#C3A16C" strokeWidth="13"/><circle cx="80" cy="80" r="61" fill="none" stroke="#195441" strokeWidth="13" pathLength="100" strokeDasharray={`${share*100} 100`} transform="rotate(-90 80 80)"/></>}<text x="80" y="78" textAnchor="middle" className="distribution-total">{total.toLocaleString()}</text><text x="80" y="99" textAnchor="middle" className="distribution-caption">recorded calls</text></svg><div className="distribution-legend"><div><i/><span>Inbound</span><strong>{inbound.toLocaleString()}</strong></div><div><i/><span>Outbound</span><strong>{outbound.toLocaleString()}</strong></div><p>{total?'Call direction totals from saved records.':'Direction data appears after the first recorded call.'}</p></div></div>;
+}

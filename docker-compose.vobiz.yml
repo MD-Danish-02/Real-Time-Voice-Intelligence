@@ -1,0 +1,15 @@
+# Explicit opt-in overlay; does not change the existing deployment or Plivo values.
+# Requires a privately configured .env.vobiz before use.
+services:
+  backend:
+    env_file: [.env.vobiz]
+    environment:
+      VOICE_TELEPHONY_PROVIDER: vobiz
+  worker:
+    env_file: [.env.vobiz]
+    environment:
+      VOICE_TELEPHONY_PROVIDER: vobiz
+  scheduler:
+    env_file: [.env.vobiz]
+    environment:
+      VOICE_TELEPHONY_PROVIDER: vobiz

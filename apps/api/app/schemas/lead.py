@@ -9,6 +9,7 @@ class LeadOut(BaseModel):
     id: uuid.UUID
     name: Optional[str]
     phone: Optional[str]
+    phone_valid: bool = True
     email: Optional[str]
     company: Optional[str]
     crm_status: Optional[str]
@@ -40,4 +41,4 @@ class LeadCallStateOut(BaseModel):
 
 
 class LeadDetailOut(LeadOut):
-    call_state: Optional[LeadCallStateOut]
+    call_state: Optional[LeadCallStateOut] = None

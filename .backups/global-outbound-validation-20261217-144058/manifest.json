@@ -1,0 +1,9 @@
+{
+    "files":  [
+                  "apps/api/app/services/call_service.py",
+                  "apps/api/app/workers/tasks.py",
+                  "apps/api/tests/test_outbound_pipeline_routing.py",
+                  "apps/api/tests/test_workers.py",
+                  "apps/api/tests/test_call_execution_reliability_unit.py"
+              ]
+}

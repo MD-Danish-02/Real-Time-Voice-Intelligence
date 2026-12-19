@@ -84,7 +84,9 @@ class PlivoTelephonyProvider(TelephonyProvider):
             resp = await client.post(f"{self._base_url()}/Call/", json=payload, auth=self._auth())
             if resp.status_code >= 400:
                 raise TelephonyProviderError(
-                    f"Plivo dial failed (HTTP {resp.status_code})", retryable=resp.status_code >= 500
+                    f"Plivo dial failed (HTTP {resp.status_code})"
+                    + (". Payment required: check the Plivo account balance before retrying." if resp.status_code == 402 else ""),
+                    retryable=resp.status_code >= 500
                 )
             data = resp.json()
             return DialResult(

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.db.session import get_async_db
 from app.models.call import Call, CallAnalysis, Transcript, TranscriptSegment
+from app.models.lead import Lead
 from app.schemas.call import CallAnalysisOut, CallDetailOut, CallOut, OutboundDialRequest, TranscriptSegmentOut
 from app.schemas.common import Page
 from app.security.rbac import require_any_role, require_manager
@@ -59,11 +60,21 @@ async def call_detail(call_id: uuid.UUID, ctx: RequestContext = Depends(require_
         raise AppError("CALL_NOT_FOUND", "Call not found.", status_code=404)
     segs = (await db.execute(
         select(TranscriptSegment).join(Transcript, Transcript.id == TranscriptSegment.transcript_id)
-        .where(Transcript.call_id == call.id, TranscriptSegment.tenant_id == ctx.tenant_id)
-        .order_by(TranscriptSegment.started_at_ms))).scalars().all()
+        .where(Transcript.call_id == call.id, Transcript.tenant_id == ctx.tenant_id,
+               TranscriptSegment.tenant_id == ctx.tenant_id)
+        .order_by(TranscriptSegment.started_at_ms, TranscriptSegment.created_at, TranscriptSegment.id))).scalars().all()
+    lead = None
+    if call.lead_id is not None:
+        lead = (await db.execute(select(Lead).where(
+            Lead.id == call.lead_id, Lead.tenant_id == ctx.tenant_id,
+        ))).scalar_one_or_none()
     analysis = (await db.execute(select(CallAnalysis).where(CallAnalysis.call_id == call.id,
                                                             CallAnalysis.tenant_id == ctx.tenant_id))).scalar_one_or_none()
     out = CallDetailOut.model_validate(call)
+    out.lead_name = lead.name if lead else None
+    out.lead_phone = lead.phone if lead else None
+    out.from_number = call.from_number
+    out.to_number = call.to_number
     out.transcript_segments = [TranscriptSegmentOut.model_validate(s) for s in segs]
     out.analysis = CallAnalysisOut.model_validate(analysis) if analysis else None
     return out

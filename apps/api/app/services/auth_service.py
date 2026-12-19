@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import (
     create_access_token, create_refresh_token, decode_token, hash_password, verify_password,
@@ -19,6 +20,13 @@ def _slugify(name: str) -> str:
 
 
 async def signup(db: AsyncSession, payload: SignupRequest) -> tuple[User, Tenant]:
+    if settings.SINGLE_COMPANY_MODE:
+        raise AppError(
+            "PUBLIC_SIGNUP_DISABLED",
+            "Public workspace signup is disabled. Ask a workspace administrator to invite your account.",
+            status_code=403,
+        )
+
     existing = await db.execute(select(User).where(User.email == payload.email))
     if existing.scalar_one_or_none() is not None:
         raise AppError("EMAIL_ALREADY_REGISTERED", "An account with this email already exists.", status_code=409)

@@ -24,7 +24,7 @@ def test_configured_piper_voices_load_once_on_cpu(monkeypatch):
     monkeypatch.setitem(sys.modules, "piper", SimpleNamespace(PiperVoice=FakeVoice))
     monkeypatch.setattr(settings, "PIPER_VOICE_DIR", voice_dir)
     monkeypatch.setattr(settings, "PIPER_HINDI_VOICE", "hi_IN-priyamvada-medium")
-    monkeypatch.setattr(settings, "PIPER_ENGLISH_VOICE", "en_GB-aru-medium")
+    monkeypatch.setattr(settings, "PIPER_ENGLISH_VOICE", "en_US-kristin-medium")
     monkeypatch.setattr(piper.Path, "is_file", lambda _path: True)
     piper._VOICES.clear()
 
@@ -35,7 +35,7 @@ def test_configured_piper_voices_load_once_on_cpu(monkeypatch):
     assert set(loaded) == {"hi", "en"}
     assert calls == [
         (str(Path(voice_dir) / "hi_IN-priyamvada-medium.onnx"), False),
-        (str(Path(voice_dir) / "en_GB-aru-medium.onnx"), False),
+        (str(Path(voice_dir) / "en_US-kristin-medium.onnx"), False),
     ]
 
 

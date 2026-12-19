@@ -47,7 +47,11 @@ class CallAnalysisOut(BaseModel):
 
 
 class CallDetailOut(CallOut):
-    transcript_segments: list[TranscriptSegmentOut] = []
+    lead_name: Optional[str] = None
+    lead_phone: Optional[str] = None
+    from_number: Optional[str] = None
+    to_number: Optional[str] = None
+    transcript_segments: list[TranscriptSegmentOut] = Field(default_factory=list)
     analysis: Optional[CallAnalysisOut] = None
 
 

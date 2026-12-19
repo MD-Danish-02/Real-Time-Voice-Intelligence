@@ -1,0 +1,15 @@
+﻿{
+    "backup":  "C:\\Users\\Aman\\OneDrive - VVNT\\Documents\\ChatGPT\\AI-Final-Voice-Agent\\.backups\\lead-phone-delete-20261217-130422",
+    "files":  [
+                  "apps/api/app/services/crm_service.py",
+                  "apps/api/app/services/lead_import_service.py",
+                  "apps/api/app/services/call_service.py",
+                  "apps/api/app/api/v1/leads.py",
+                  "apps/web/app/page.tsx",
+                  "apps/web/lib/api.ts",
+                  "apps/api/tests/test_crm_sync.py",
+                  "apps/api/tests/test_lead_import.py",
+                  "apps/api/tests/test_isolation_and_calls.py"
+              ],
+    "created_utc":  "2026-12-17T07:34:23.0030694Z"
+}

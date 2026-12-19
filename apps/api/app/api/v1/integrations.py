@@ -11,10 +11,12 @@ from app.core.errors import AppError
 from app.core.signing import make_oauth_state, read_oauth_state
 from app.db.session import get_async_db
 from app.models.integration import IntegrationCredential
+from app.models.tenant import TenantBusinessRules
 from app.providers.calendar.base import CalendarProviderError, get_calendar_provider
 from app.security.rbac import require_admin, require_any_role
 from app.security.tenant import RequestContext
 from app.services import audit_service
+from app.providers.whatsapp.base import configured_whatsapp_provider_name, whatsapp_provider_ready
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 
@@ -25,17 +27,37 @@ async def list_integrations(ctx: RequestContext = Depends(require_any_role), db:
         IntegrationCredential.tenant_id == ctx.tenant_id,
         IntegrationCredential.provider == "google_calendar",
     ))).scalar_one_or_none()
+    rules = (await db.execute(select(TenantBusinessRules).where(
+        TenantBusinessRules.tenant_id == ctx.tenant_id
+    ))).scalar_one_or_none()
+    whatsapp_provider = configured_whatsapp_provider_name()
+    whatsapp_ready, whatsapp_reason = whatsapp_provider_ready(whatsapp_provider)
+    whatsapp_templates_configured = (
+        whatsapp_provider == "mock"
+        or bool(settings.WHATSAPP_INTERESTED_TEMPLATE_NAME.strip()
+                and settings.WHATSAPP_MEETING_BOOKED_TEMPLATE_NAME.strip())
+    )
     return {
         "modes": {"crm": settings.CRM_PROVIDER_MODE, "telephony": settings.TELEPHONY_PROVIDER_MODE,
-                  "calendar": settings.CALENDAR_PROVIDER_MODE, "whatsapp": settings.WHATSAPP_PROVIDER_MODE},
+                  "calendar": settings.CALENDAR_PROVIDER_MODE, "whatsapp": whatsapp_provider},
         "credentials_configured": {
             "hubspot": bool(settings.HUBSPOT_CLIENT_ID), "salesforce": bool(settings.SALESFORCE_CLIENT_ID),
             "zoho": bool(settings.ZOHO_CLIENT_ID), "pipedrive": bool(settings.PIPEDRIVE_CLIENT_ID),
             "google": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),
             "plivo": bool(settings.PLIVO_AUTH_ID),
-            "whatsapp": bool(settings.WHATSAPP_ACCESS_TOKEN), "groq": bool(settings.GROQ_API_KEY),
+            "whatsapp": bool(settings.WHATSAPP_ACCESS_TOKEN and settings.WHATSAPP_PHONE_NUMBER_ID),
+            "groq": bool(settings.GROQ_API_KEY),
         },
         "connections": {"google_calendar": bool(calendar)},
+        "whatsapp": {
+            "provider": whatsapp_provider,
+            "tenant_enabled": bool(rules and rules.whatsapp_enabled),
+            "provider_ready": whatsapp_ready,
+            "readiness_reason": whatsapp_reason,
+            "templates_configured": whatsapp_templates_configured,
+            "webhook_signature_configured": bool(settings.WHATSAPP_APP_SECRET),
+            "requires_lead_opt_in": True,
+        },
     }
 
 

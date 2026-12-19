@@ -9,7 +9,7 @@ import time
 import uuid
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -110,7 +110,7 @@ async def whatsapp_verify(request: Request):
 @router.post("/whatsapp")
 async def whatsapp_status(request: Request, db: AsyncSession = Depends(get_async_db)):
     body = await request.body()
-    provider = get_whatsapp_provider(settings.WHATSAPP_PROVIDER)
+    provider = get_whatsapp_provider()
     if settings.WHATSAPP_PROVIDER_MODE != "mock" and not provider.verify_webhook_signature(
             headers={k.lower(): v for k, v in request.headers.items()}, body=body):
         raise AppError("INVALID_SIGNATURE", "Signature verification failed.", status_code=401)
@@ -120,7 +120,10 @@ async def whatsapp_status(request: Request, db: AsyncSession = Depends(get_async
         for change in entry.get("changes", []):
             for st in change.get("value", {}).get("statuses", []):
                 msg = (await db.execute(select(WhatsAppMessage).where(
-                    WhatsAppMessage.provider_message_id == st.get("id")))).scalar_one_or_none()
+                    WhatsAppMessage.provider_message_id == st.get("id"),
+                    or_(WhatsAppMessage.provider == provider.provider_name,
+                        WhatsAppMessage.provider.is_(None)),
+                ))).scalar_one_or_none()
                 if msg and st.get("status") in ("sent", "delivered", "read", "failed"):
                     msg.status = st["status"]
     await db.commit()

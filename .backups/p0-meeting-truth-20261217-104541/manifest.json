@@ -1,0 +1,10 @@
+﻿{
+    "backup":  "C:\\Users\\Aman\\OneDrive - VVNT\\Documents\\ChatGPT\\AI-Final-Voice-Agent\\.backups\\p0-meeting-truth-20261217-104541",
+    "files":  [
+                  "apps/api/app/providers/voice/groq_adapters.py",
+                  "apps/api/app/services/call_service.py",
+                  "apps/api/tests/test_groq_adapters.py",
+                  "apps/api/tests/test_workflow_grounding_callbacks.py"
+              ],
+    "created_utc":  "2026-12-17T05:15:41.5788926Z"
+}

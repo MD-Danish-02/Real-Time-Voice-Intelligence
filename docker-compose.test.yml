@@ -67,7 +67,6 @@ services:
 networks:
   test_only:
     name: voxai-riya-test_test_only
-    internal: true
 
 volumes:
   postgres_test_data:

@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, ArrowLeft, ArrowRight, Bot, CheckCircle2, Loader2 } from 'lucide-react';
 import { authApi } from '@/lib/api';
-import { AcousticMark, JadeSculpture, Wordmark } from '@/components/Porcelain';
+import { AcousticMark } from '@/components/Porcelain';
+import { AuthLayout } from '@/components/AuthLayout';
 
 export function ResetPasswordForm() {
   const [token, setToken] = useState('');
@@ -40,12 +41,11 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <div className="auth-shell">
-      <aside className="auth-editorial"><Wordmark /><div><p className="eyebrow">Voice intelligence, refined.</p><h2>Every conversation.<br/><em>A new possibility.</em></h2><p>A considered workspace for your knowledge, your customers, and the conversations that connect them.</p></div><JadeSculpture /><small>Your business. Your voice.</small></aside>
+    <AuthLayout>
       <div className="auth-card">
         <div className="auth-brand">
           <div className="auth-brand-mark"><AcousticMark size={32} /></div>
-          <span className="auth-wordmark">VoxAI</span>
+          <span className="auth-wordmark">VVnT SeQuor</span>
         </div>
         {complete ? <>
           <div className="auth-success-icon"><CheckCircle2 size={22} /></div>
@@ -72,6 +72,6 @@ export function ResetPasswordForm() {
         </>}
         {!complete && <p className="auth-switch"><Link href="/login"><ArrowLeft size={14} /> Back to sign in</Link></p>}
       </div>
-    </div>
+    </AuthLayout>
   );
 }

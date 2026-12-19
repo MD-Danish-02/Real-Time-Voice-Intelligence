@@ -1,0 +1,51 @@
+﻿{
+    "created_utc":  "2026-12-03T12:31:14.3772780Z",
+    "purpose":  "Pre-edit snapshot of all planned English Piper voice configuration, bundle, and test files",
+    "files":  [
+                  {
+                      "path":  ".env",
+                      "snapshot":  "files/.env",
+                      "sha256":  "97F5BCF25658A41CBC4A2D9151976B3A4047653BD5A63F93B574546ECD1D86F4"
+                  },
+                  {
+                      "path":  ".env.example",
+                      "snapshot":  "files/.env.example",
+                      "sha256":  "DDAD849D634D1F1763EE1B4607F0CE263BE59CEE1DEBA92B972D8DEE5ED84074"
+                  },
+                  {
+                      "path":  "apps/api/app/core/config.py",
+                      "snapshot":  "files/apps/api/app/core/config.py",
+                      "sha256":  "1EF911CB3DCA8B87D6B5D91D76D213E035F4FA0B4CD5E8583C888B251C847EE4"
+                  },
+                  {
+                      "path":  "apps/api/Dockerfile",
+                      "snapshot":  "files/apps/api/Dockerfile",
+                      "sha256":  "008AB21E81DD3FDEF2AF5D8C78DCCD56F54AFD39B08C07DF43EFB72B2C5A6025"
+                  },
+                  {
+                      "path":  "apps/api/tests/test_piper_tts.py",
+                      "snapshot":  "files/apps/api/tests/test_piper_tts.py",
+                      "sha256":  "375D02B21A92A04F621635F90DC598B67BBA6C9649CFE6BBF28ECE7D775994E7"
+                  },
+                  {
+                      "path":  "apps/api/test_voice_quality_unit.py",
+                      "snapshot":  "files/apps/api/test_voice_quality_unit.py",
+                      "sha256":  "729CA2791633B6F73DD638A1F060F4BD39F3807CA15D1F0176A226503D154268"
+                  },
+                  {
+                      "path":  "apps/api/test_voice_audio_regressions.py",
+                      "snapshot":  "files/apps/api/test_voice_audio_regressions.py",
+                      "sha256":  "DA6F3425D41E4CD573BCB6E750363E4AB6D8FC69A4C6E69B6C82B74ED4017AA3"
+                  },
+                  {
+                      "path":  "apps/api/tests/test_voice_pipeline_regressions.py",
+                      "snapshot":  "files/apps/api/tests/test_voice_pipeline_regressions.py",
+                      "sha256":  "FBF15F6875B0D839AE45F4C5315EE552D925D5C3C701EF20A7FEDCD92E95ED02"
+                  },
+                  {
+                      "path":  "apps/api/tests/test_plivo_stream.py",
+                      "snapshot":  "files/apps/api/tests/test_plivo_stream.py",
+                      "sha256":  "9FE6334BAF809FF89584DE419BA19A3D10C820C098343DE37461E4B3F37B999A"
+                  }
+              ]
+}

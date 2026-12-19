@@ -92,7 +92,7 @@ def test_piper_22khz_resampling_and_configured_language_voice_mapping():
     pcm_16khz = resample_pcm16(pcm_22khz, 22050, 16000)
     assert len(pcm_16khz) == 3200 * 2
     assert voice_id_for_language("hi") == "hi_IN-priyamvada-medium"
-    assert voice_id_for_language("en") == "en_GB-aru-medium"
+    assert voice_id_for_language("en") == "en_US-kristin-medium"
 
 
 def test_vad_status_names_the_runtime_or_fallback():

@@ -3,6 +3,7 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 
@@ -11,11 +12,24 @@ from app.models.enums import CallStatus
 from app.workers import tasks
 
 
+@pytest.fixture(autouse=True)
+def _offline_lock_store(monkeypatch):
+    from app.core import redis as redis_module
+    monkeypatch.setattr(redis_module, "get_redis", lambda: SimpleNamespace(eval=AsyncMock(return_value=1)))
+
+
 class _Result:
     def __init__(self, value):
         self.value = value
 
     def scalar_one_or_none(self):
+        return self.value
+
+    def scalars(self):
+        return self
+
+    def all(self):
+        assert isinstance(self.value, list)
         return self.value
 
 
@@ -40,7 +54,7 @@ class _Session:
         (None, True, "pending"),
         (None, True, "testing_pending"),
         (None, False, "failed"),
-        (tasks.DIAL_REQUEST_STARTED, True, "failed"),
+        (tasks.DIAL_REQUEST_STARTED, True, "dispatched"),
     ],
 )
 def test_dial_job_error_releases_lease_without_redialing_after_provider_boundary(
@@ -49,11 +63,12 @@ def test_dial_job_error_releases_lease_without_redialing_after_provider_boundary
     row = SimpleNamespace(
         status="testing_locked" if expected_status == "testing_pending" else "locked",
         error=marker,
+        reason=f"direct:{uuid.uuid4()}", tenant_id=uuid.uuid4(),
     )
-    session = _Session(row)
+    session = _Session([row, None] if marker else [row])
     monkeypatch.setattr(tasks, "AsyncSessionLocal", lambda: session)
 
-    asyncio.run(tasks._release_dial_job_after_error(
+    safe_to_retry = asyncio.run(tasks._release_dial_job_after_error(
         str(uuid.uuid4()), retryable=retryable, error_type="SyntheticError"
     ))
 
@@ -61,7 +76,8 @@ def test_dial_job_error_releases_lease_without_redialing_after_provider_boundary
     if marker is None:
         assert "SyntheticError" in row.error
     else:
-        assert "reconcile" in row.error.lower()
+        assert "Automatic redial is disabled." in row.error
+        assert safe_to_retry is False
     session.commit.assert_awaited_once()
 
 
@@ -71,9 +87,9 @@ def test_expired_direct_reservation_before_provider_request_fails_call_and_relea
         id=uuid.uuid4(), tenant_id=uuid.uuid4(), lead_id=uuid.uuid4(),
         reason=f"direct:{call_id}", status="locked", error=None,
     )
-    call = SimpleNamespace(id=call_id, tenant_id=job.tenant_id, status="queued", end_reason=None)
-    state = SimpleNamespace(calling_status="calling")
-    db = _Session([call, state])
+    call = SimpleNamespace(id=call_id, tenant_id=job.tenant_id, lead_id=job.lead_id, status="queued", end_reason=None)
+    state = SimpleNamespace(calling_status="calling", last_call_id=call_id, last_call_result=None)
+    db = _Session([call, [], [], state, None, None])
 
     asyncio.run(tasks._expire_direct_dial_reservation(db, job))
 
@@ -88,12 +104,13 @@ def test_expired_direct_reservation_after_provider_boundary_is_not_redialed():
         id=uuid.uuid4(), tenant_id=uuid.uuid4(), lead_id=uuid.uuid4(),
         reason=f"direct:{uuid.uuid4()}", status="locked", error=tasks.DIAL_REQUEST_STARTED,
     )
-    db = _Session([])
+    db = _Session([None])  # reservation persisted, but no matching Call was found
 
     asyncio.run(tasks._expire_direct_dial_reservation(db, job))
 
-    assert job.status == "failed"
-    assert "reconcile" in job.error.lower()
+    assert job.status == "dispatched"
+    assert "awaiting provider status reconciliation" in job.error
+    assert "Automatic redial is disabled." in job.error
     db.commit.assert_awaited_once()
 
 
@@ -398,7 +415,8 @@ def test_stale_reconciliation_keeps_a_live_latest_call_active(monkeypatch):
     call_id = uuid.uuid4()
     lead = SimpleNamespace(id=uuid.uuid4(), tenant_id=uuid.uuid4())
     state = SimpleNamespace(calling_status="calling", last_call_id=call_id)
-    active_call = SimpleNamespace(id=call_id, status=CallStatus.IN_PROGRESS.value)
+    active_call = SimpleNamespace(id=call_id, status=CallStatus.IN_PROGRESS.value,
+                                  updated_at=datetime.now(timezone.utc), created_at=datetime.now(timezone.utc))
     monkeypatch.setattr(call_service, "_close_linked_call_jobs", AsyncMock())
     db = _Session([active_call])
 

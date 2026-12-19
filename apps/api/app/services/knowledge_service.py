@@ -13,13 +13,16 @@ retrievable chunks in pgvector. Two embedding backends are supported:
   download, so it is opt-in via KNOWLEDGE_EMBEDDING_MODE.
 """
 import hashlib
+from difflib import SequenceMatcher
 from html.parser import HTMLParser
 import json
 import math
 import re
 import time
+import traceback
 import uuid
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from collections import deque
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
@@ -33,24 +36,85 @@ from app.models.knowledge import EMBEDDING_DIM, KnowledgeChunk, KnowledgeDocumen
 from app.providers.provider_safety import is_test_safety_active
 from app.security.ssrf import UnsafeOutboundURL, validate_public_url
 
-# Keep Latin words for English/Hinglish and preserve Devanagari runs for Hindi.
+# Keep Latin words for English/Hinglish and preserve Devanagari word runs
+# while excluding sentence punctuation (such as Devanagari danda U+0964/U+0965).
 # A shared deterministic tokenizer keeps ingestion and query vectors compatible.
-_WORD_RE = re.compile(r"[a-zA-Z0-9']+|[\u0900-\u097F]+", re.UNICODE)
+_WORD_RE = re.compile(
+    r"[a-zA-Z0-9']+|[\u0900-\u0963\u0966-\u097F]+|[\u0600-\u06FF\u0750-\u077F]+",
+    re.UNICODE,
+)
+
+
+def sanitized_exception_diagnostics(exc: Exception) -> dict[str, str]:
+    """Expose exception structure and code location without message or payload."""
+    details = {"error_type": type(exc).__name__, "error_class": type(exc).__name__}
+    missing = getattr(exc, "name", None) if isinstance(exc, AttributeError) else None
+    if isinstance(missing, str) and missing in {
+        "get", "mappings", "all", "execute", "scalar_one", "scalar_one_or_none",
+        "perf_counter", "tenant_id", "lead_id", "content", "score",
+    }:
+        details["missing_attribute"] = missing
+    frames = traceback.extract_tb(exc.__traceback__)
+    if frames:
+        frame = frames[-1]
+        details["error_detail"] = f"{frame.name}:{frame.lineno}"
+    return details
+
+
+def _repair_legacy_utf8(value: str) -> str:
+    """Recover UTF-8 Hindi that was decoded as Latin-1/Windows-1252."""
+    if not value or not any(marker in value for marker in ("à¤", "à¥", "Ã", "Â")):
+        return value
+    raw = bytearray()
+    try:
+        for character in value:
+            codepoint = ord(character)
+            if codepoint <= 0xFF:
+                raw.append(codepoint)
+            else:
+                raw.extend(character.encode("cp1252"))
+        candidate = raw.decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return value
+    if "\ufffd" in candidate or any(marker in candidate for marker in ("à¤", "à¥", "Ã", "Â")):
+        return value
+    return candidate
+
+
 _RETRIEVAL_STOPWORDS = frozenset({
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "do", "for", "from", "have",
     "how", "i", "in", "is", "it", "me", "my", "of", "on", "or", "our", "please", "the",
     "to", "was", "we", "what", "when", "where", "which", "who", "with", "you", "your",
+    "yes", "sure", "certainly", "actually", "basically", "currently", "also", "only",
+    "here", "there", "well", "ok", "okay",
     "hai", "hain", "ho", "hoga", "ka", "ki", "ke", "kya", "main", "mein", "mera", "meri",
     "mere", "mujhe", "par", "se", "tha", "thi", "the", "aur", "kaise", "bataye", "batao",
     "aap", "aapki", "aapka", "aapke", "log", "dete", "deti", "deta", "ho", "hain", "kya", "koi", "kaun", "si",
+    "ji", "haan", "han", "bilkul", "ne", "tak", "ye", "yeh", "woh", "vah", "kun",
+    "ek", "jo", "ko", "karne", "karke", "hone", "wala", "wali", "wale", "saath", "dwara",
+    "jaise", "tatha", "agar", "toh", "lekin", "magar", "kyunki", "isliye", "tab", "jab",
+    "phir", "fir", "bhi", "hi", "kuch", "bahut", "tarah", "apne", "apni", "apna", "sab", "sabhi",
     "about", "tell", "much", "get", "can", "that", "this", "it", "uske", "iske", "iska", "iski",
-    "क्या", "है", "हैं", "का", "की", "के", "में", "और", "मुझे", "आप", "यह", "इस", "को", "से",
+    "hamari", "hamara", "hamare", "ki", "ke", "does", "how", "work",
+    "mere", "liye", "kar", "sakte", "padega", "padegi", "kaisa", "kaisi",
+    "what's", "whats", "would", "should", "could", "about", "something",
+    "\u0939\u092e\u093e\u0930\u0940", "\u0939\u092e\u093e\u0930\u093e", "\u0939\u092e\u093e\u0930\u0947",
+    "\u0915\u0940", "\u0915\u093e", "\u0915\u0947", "\u0915\u094d\u092f\u093e", "\u0939\u0948", "\u0939\u0948\u0902",
+    "\u0915\u0943\u092a\u092f\u093e", "\u092c\u0924\u093e\u0907\u090f", "\u092e\u0941\u091d\u0947", "\u0906\u092a",
+    "\u06a9\u06cc", "\u06a9\u06d2", "\u06a9\u0627", "\u06a9\u0648\u0646", "\u06c1\u06d2", "\u06c1\u06cc\u06ba",
+    "\u0645\u062c\u06be\u06d2", "\u0645\u06cc\u06ba", "\u0627\u0648\u0631", "\u06a9\u06cc\u0627",
+    "क्या", "है", "हैं", "का", "की", "के", "में", "और", "मुझे", "आप", "यह", "वह", "इस", "उस", "को", "से",
+    "ने", "पर", "तक", "जी", "हाँ", "हां", "बिल्कुल", "अच्छा", "ठीक", "ये", "वे", "कुण",
+    "एक", "जो", "करने", "करके", "होने", "वाला", "वाली", "वाले", "साथ", "द्वारा", "लिए",
+    "अपने", "अपनी", "अपना", "सब", "सभी", "जैसे", "तथा", "अगर", "तो", "लेकिन", "मगर",
+    "क्योंकि", "इसलिए", "तब", "जब", "फिर", "भी", "ही", "कुछ", "बहुत", "तरह",
+    "सकता", "सकती", "सकते", "रहा", "रही", "रहे", "चाहिए",
     "कौन", "सी", "आपकी", "आपका", "आपके", "देते", "देती", "देता", "कोई", "लोग", "हो", "हूँ", "था", "थी", "थे",
 })
 _sentence_transformer_model = None
 logger = get_logger("knowledge.service")
-WEBSITE_CRAWL_MAX_PAGES = 12
-WEBSITE_CRAWL_MAX_DEPTH = 2
+WEBSITE_CRAWL_MAX_PAGES = 40
+WEBSITE_CRAWL_MAX_DEPTH = 4
 WEBSITE_CRAWL_MAX_SITEMAPS = 4
 WEBSITE_REQUEST_TIMEOUT_SECONDS = 10.0
 WEBSITE_MAX_RESPONSE_BYTES = 1_000_000
@@ -76,8 +140,120 @@ _QUERY_TERM_ALIASES = {
     "get": {"receive", "available", "मिलता", "मिलती", "milta", "milti"},
     "customers": {"customer", "clients", "client", "users"},
     "customer": {"customers", "clients", "client", "users"},
+    "product": {"products", "item", "items", "plan", "plans", "offering", "offerings"},
+    "faq": {"question", "questions", "answer", "answers", "common", "doubt"},
+    "warranty": {"guarantee", "replacement", "repair", "return"},
+    "delivery": {"shipping", "ship", "deliver", "dispatch"},
     "kya": {"क्या"}, "hai": {"है"}, "hain": {"हैं"}, "kaise": {"कैसे"},
     "baare": {"बारे"}, "mein": {"में"}, "batao": {"बताओ"}, "bataiye": {"बताइए"},
+}
+_QUERY_TERM_ALIASES.setdefault("services", set()).update({"service", "seva", "sevaayein"})
+_QUERY_TERM_ALIASES.setdefault("service", set()).update({"services", "seva", "sevaayein"})
+_QUERY_TERM_ALIASES.setdefault("offer", set()).update({"offers", "offering", "offerings"})
+_QUERY_TERM_ALIASES.setdefault("included", set()).update({"include", "includes"})
+_QUERY_TERM_ALIASES.setdefault("faq", set()).update({"faq", "faqs"})
+_QUERY_TERM_ALIASES.setdefault("delivery", set()).update({"happen", "ship", "shipping"})
+_QUERY_TERM_ALIASES.setdefault("pricing", set()).update({
+    "fee", "fees", "charge", "charges", "rate", "amount", "pay", "paid", "expensive",
+    "kitna", "kitne", "kitni", "keemat", "daam", "lagat", "paise", "rupaye",
+    "\u0915\u093f\u0924\u0928\u093e", "\u0915\u093f\u0924\u0928\u0947", "\u0915\u093f\u0924\u0928\u0940",
+    "\u0926\u093e\u092e", "\u0932\u093e\u0917\u0924", "\u092a\u0948\u0938\u0947", "\u0930\u0941\u092a\u092f\u0947",
+})
+_QUERY_TERM_ALIASES.setdefault("price", set()).update(_QUERY_TERM_ALIASES["pricing"])
+_QUERY_TERM_ALIASES.setdefault("cost", set()).update(_QUERY_TERM_ALIASES["pricing"])
+_QUERY_TERM_ALIASES.setdefault("service", set()).update({
+    "help", "assistance", "solve", "solves", "solving", "handle", "handling", "kaam",
+    "madad", "\u0915\u093e\u092e", "\u092e\u0926\u0926", "\u0938\u0939\u093e\u092f\u0924\u093e",
+})
+_QUERY_TERM_ALIASES.setdefault("services", set()).update(_QUERY_TERM_ALIASES["service"])
+_QUERY_TERM_ALIASES.setdefault("support", set()).update({"madad", "helpdesk", "customer-care"})
+_QUERY_TERM_ALIASES.setdefault("product", set()).update({
+    "package", "packages", "item", "items", "cheez", "cheezein", "\u091a\u0940\u091c\u093c", "\u0938\u093e\u092e\u093e\u0928",
+})
+_QUERY_TERM_ALIASES.setdefault("available", set()).update({
+    "milta", "milti", "milega", "milegi", "milenge", "\u092e\u093f\u0932\u0924\u093e", "\u092e\u093f\u0932\u0924\u0940", "\u092e\u093f\u0932\u0947\u0917\u093e",
+})
+_QUERY_TERM_ALIASES.setdefault("included", set()).update({
+    "comes-with", "comes", "contains", "include", "includes", "\u0936\u093e\u092e\u093f\u0932", "\u092e\u093f\u0932\u0924\u093e",
+})
+for _verb in ("karta", "karte", "karti", "karata", "karate", "karati"):
+    _QUERY_TERM_ALIASES.setdefault(_verb, set()).update({
+        "does", "do", "provide", "provides", "offer", "offers", "work", "works", "service", "services",
+        "\u0915\u0930\u0924\u093e", "\u0915\u0930\u0924\u0947", "\u0915\u0930\u0924\u0940",
+    })
+for _verb in ("\u0915\u0930\u0924\u093e", "\u0915\u0930\u0924\u0947", "\u0915\u0930\u0924\u0940"):
+    _QUERY_TERM_ALIASES.setdefault(_verb, set()).update({
+        "does", "do", "provide", "provides", "offer", "offers", "work", "works", "service", "services",
+        "karta", "karte", "karti",
+    })
+# Query-only linguistic equivalents broaden retrieval without adding any
+# organization-specific aliases or changing tenant/status filters.
+_SERVICE_QUERY_TERMS = {
+    "service", "services", "offer", "offers", "offered", "offering", "offerings",
+    "provide", "provides", "provided", "providing", "supported", "supports", "supporting",
+    "process", "processes", "provision", "provisions", "pravees", "pravis",
+    "\u0938\u0947\u0935\u093e", "\u0938\u0947\u0935\u093e\u090f\u0901", "\u0938\u0947\u0935\u093e\u0913\u0902",
+    "\u0938\u0941\u0935\u093f\u0927\u093e", "\u0938\u0941\u0935\u093f\u0927\u093e\u090f\u0901", "\u0938\u0941\u0935\u093f\u0927\u093e\u090f\u0902",
+    "\u0938\u0930\u094d\u0935\u093f\u0938", "\u0938\u0930\u094d\u0935\u0940\u0938", "\u0938\u0930\u094d\u0935\u093f\u0938\u0947\u091c\u093c",
+    "\u092a\u094d\u0930\u094b\u0935\u093e\u0907\u0921", "\u0915\u0930\u093e\u0924\u0940", "\u0915\u0930\u0924\u0947", "\u0915\u0930\u0924\u093e",
+    "\u092a\u094d\u0930\u0935\u0940\u0938\u0947\u0938", "\u092a\u094d\u0930\u0935\u0940\u0938", "\u0938\u0930\u094d\u0935\u093f\u0938\u0947\u091c",
+    "seva", "sevaayein", "sevaon", "sarvis", "servis", "services", "suvidha", "suvidhaen", "suvidhayein",
+    "\u0633\u0631\u0648\u0633", "\u0633\u0631\u0648\u0633\u0632", "\u062e\u062f\u0645\u0627\u062a",
+}
+_FOUNDER_QUERY_TERMS = {
+    "founder", "founders", "founded", "founding", "established", "started",
+    "cofounder", "co-founder", "owner", "owners", "ceo", "director", "directors",
+    "leadership", "leader", "leaders", "leads", "head", "chief",
+    "sansthapak", "sansthapika", "sthapak", "sthapna", "sthaapna", "sthapit", "shuru", "shuruat", "shuruaat",
+    "malik", "founder-kaun",
+    "\u0938\u0902\u0938\u094d\u0925\u093e\u092a\u0915", "\u0938\u0902\u0938\u094d\u0925\u093e\u092a\u093f\u0915\u093e",
+    "\u0938\u0902\u0938\u094d\u0925\u093e\u092a\u0915\u094b\u0902", "\u0915\u093f\u0938\u0928\u0947", "\u0938\u094d\u0925\u093e\u092a\u0928\u093e",
+    "\u0938\u094d\u0925\u093e\u092a\u093f\u0924", "\u0936\u0941\u0930\u0942", "\u0936\u0941\u0930\u0941\u0906\u0924", "\u092c\u0928\u093e\u092f\u093e", "\u092c\u0928\u093e\u0908",
+    "\u092e\u093e\u0932\u093f\u0915", "\u092a\u094d\u0930\u092e\u0941\u0916", "\u0905\u0927\u094d\u092f\u0915\u094d\u0937",
+    "\u0628\u0627\u0646\u06cc", "\u0645\u0624\u0633\u0633", "\u0628\u0627\u0646\u06cc\u0627\u0646",
+}
+_PLATFORM_QUERY_TERMS = {
+    "platform", "platforms", "website", "websites", "site", "sites", "webpage", "webpages",
+    "\u092a\u094d\u0932\u0947\u091f\u092b\u0949\u0930\u094d\u092e",
+    "\u092a\u094d\u0932\u0947\u091f\u092b\u093c\u0949\u0930\u094d\u092e",
+    "\u092a\u094d\u0932\u0947\u091f\u092b\u0949\u0930\u094d\u092e\u094d\u0938",
+    "\u092a\u094d\u0932\u0947\u0915\u094d\u0938\u092b\u0949\u0930\u094d\u092e", "\u092a\u094d\u0932\u0947\u0915\u094d\u0938\u092b\u0949\u0930\u094d\u092e\u094d\u0938",
+    "\u092e\u0902\u091a",
+}
+_SOLUTION_QUERY_TERMS = {
+    "solution", "solutions", "\u0938\u0949\u0932\u094d\u092f\u0942\u0936\u0928", "\u0938\u0949\u0932\u094d\u092f\u0942\u0936\u0902\u0938", "\u0938\u092e\u093e\u0927\u093e\u0928",
+}
+_WEBSITE_QUERY_TERMS = {
+    "website", "websites", "site", "sites", "webpage", "webpages", "platform", "platforms",
+    "reach", "location", "\u0935\u0947\u092c\u0938\u093e\u0907\u091f", "\u0938\u093e\u0907\u091f",
+}
+_INFO_QUERY_TERMS = {
+    "info", "information", "detail", "details", "overview", "jaankari", "jankari", "\u091c\u093e\u0928\u0915\u093e\u0930\u0940",
+}
+_LOCATION_QUERY_TERMS = {
+    "location", "locations", "address", "office", "branch", "situated", "located", "based", "city", "headquarters",
+    "reach", "reaching", "where",
+    "\u092a\u0924\u093e", "\u0932\u094b\u0915\u0947\u0936\u0928", "\u0911\u092b\u093c\u093f\u0938",
+    "\u0915\u0939\u093e\u0901", "\u0936\u093e\u0916\u093e", "kahan", "pata",
+}
+for _term in _SERVICE_QUERY_TERMS:
+    _QUERY_TERM_ALIASES.setdefault(_term, set()).update(_SERVICE_QUERY_TERMS)
+for _term in _FOUNDER_QUERY_TERMS:
+    _QUERY_TERM_ALIASES.setdefault(_term, set()).update(_FOUNDER_QUERY_TERMS)
+for _term in _PLATFORM_QUERY_TERMS:
+    _QUERY_TERM_ALIASES.setdefault(_term, set()).update(_PLATFORM_QUERY_TERMS)
+for _term in _SOLUTION_QUERY_TERMS:
+    _QUERY_TERM_ALIASES.setdefault(_term, set()).update(_SOLUTION_QUERY_TERMS)
+for _term in _WEBSITE_QUERY_TERMS:
+    _QUERY_TERM_ALIASES.setdefault(_term, set()).update(_WEBSITE_QUERY_TERMS)
+for _term in _INFO_QUERY_TERMS:
+    _QUERY_TERM_ALIASES.setdefault(_term, set()).update(_INFO_QUERY_TERMS)
+for _term in _LOCATION_QUERY_TERMS:
+    _QUERY_TERM_ALIASES.setdefault(_term, set()).update(_LOCATION_QUERY_TERMS)
+_RETRIEVAL_STOPWORDS = frozenset(_repair_legacy_utf8(term) for term in _RETRIEVAL_STOPWORDS)
+_QUERY_TERM_ALIASES = {
+    _repair_legacy_utf8(term): {_repair_legacy_utf8(alias) for alias in aliases}
+    for term, aliases in _QUERY_TERM_ALIASES.items()
 }
 _QUERY_TERM_EQUIVALENTS: dict[str, set[str]] = {}
 for _term, _aliases in _QUERY_TERM_ALIASES.items():
@@ -91,16 +267,152 @@ _GENERIC_RETRIEVAL_TERMS = frozenset({
     "business", "get", "tell", "more", "that", "this", "it", "कंपनी", "सेवा", "सेवाएँ",
     "सेवाओं", "सहायता", "मदद", "शामिल", "उपलब्ध", "मिलता", "मिलती", "और", "बारे",
 })
+_GENERIC_RETRIEVAL_TERMS = frozenset(
+    _repair_legacy_utf8(term) for term in (
+        *_GENERIC_RETRIEVAL_TERMS,
+        *_SERVICE_QUERY_TERMS,
+        *_FOUNDER_QUERY_TERMS,
+        *_PLATFORM_QUERY_TERMS,
+        *_SOLUTION_QUERY_TERMS,
+        *_WEBSITE_QUERY_TERMS,
+        *_INFO_QUERY_TERMS,
+        *_LOCATION_QUERY_TERMS,
+        "organization", "organizations", "about", "tell", "describe", "overview",
+        "leadership", "leader", "leaders", "started", "founded", "founder",
+        "company", "business", "who", "what", "which", "kaun", "kya", "about",
+        "name", "naam", "\u0928\u093e\u092e", "team", "product", "products",
+        "\u0909\u0924\u094d\u092a\u093e\u0926", "\u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f", "\u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f\u094d\u0938",
+        "offering", "offerings", "page", "webpage", "menu", "list", "options",
+        "supported", "supports", "supporting", "includes", "including", "works", "working",
+        "meaning", "mean", "explain", "definition", "matlab", "\u092e\u0924\u0932\u092c", "\u0905\u0930\u094d\u0925",
+        "reach", "\u092a\u0939\u0941\u0902\u091a", "\u092a\u0939\u0941\u0901\u091a",
+        "bata", "batao", "bataiye", "bare", "baare", "please", "kindly",
+        "\u092c\u0924\u093e", "\u092c\u0924\u093e\u0913", "\u092c\u0924\u093e\u0907\u090f", "\u092a\u0947\u091c",
+        "\u0915\u094c\u0928", "\u0915\u093f\u0938\u0928\u0947", "\u0938\u0902\u0938\u094d\u0925\u093e\u092a\u0915",
+        "\u0628\u0627\u0646\u06cc", "\u06a9\u0648\u0646", "\u06a9\u06d2", "\u06c1\u06d2",
+    )
+)
+
+
+_DEVANAGARI_SKELETON_MAP = {
+    "\u0915": "k", "\u0916": "k", "\u0917": "g", "\u0918": "g", "\u0919": "n",
+    "\u091a": "c", "\u091b": "c", "\u091c": "j", "\u091d": "j", "\u091e": "n",
+    "\u091f": "t", "\u0920": "t", "\u0921": "d", "\u0922": "d", "\u0923": "n",
+    "\u0924": "t", "\u0925": "t", "\u0926": "d", "\u0927": "d", "\u0928": "n",
+    "\u092a": "p", "\u092b": "f", "\u092c": "b", "\u092d": "b", "\u092e": "m",
+    "\u092f": "y", "\u0930": "r", "\u0932": "l", "\u0935": "v",
+    "\u0936": "s", "\u0937": "s", "\u0938": "s", "\u0939": "h",
+    "\u0902": "n",
+    "\u095c": "r", "\u095d": "r", "\u0958": "k", "\u0959": "k", "\u095a": "g",
+    "\u095b": "j", "\u095e": "f",
+}
+
+
+def phonetic_skeleton(term: str) -> str:
+    """Reduce a Devanagari or Latin token to a script-independent consonant skeleton."""
+    lowered = (term or "").casefold()
+    if any("\u0900" <= ch <= "\u097f" for ch in lowered):
+        out = []
+        idx = 0
+        while idx < len(lowered):
+            pair = lowered[idx : idx + 2]
+            if pair in _DEVANAGARI_SKELETON_MAP:
+                out.append(_DEVANAGARI_SKELETON_MAP[pair])
+                idx += 2
+                continue
+            ch = lowered[idx]
+            if ch in _DEVANAGARI_SKELETON_MAP:
+                out.append(_DEVANAGARI_SKELETON_MAP[ch])
+            elif not ("\u0900" <= ch <= "\u097f") and ch.isalnum():
+                out.append(ch)
+            idx += 1
+        skeleton = "".join(out)
+    else:
+        skeleton = re.sub(r"[ts]ion", "sn", lowered)
+        skeleton = skeleton.replace("ph", "f").replace("sh", "s").replace("ch", "c")
+        skeleton = skeleton.replace("th", "t").replace("dh", "d")
+        skeleton = re.sub(r"c(?=[eiy])", "s", skeleton)
+        skeleton = re.sub(r"g(?=[ei])", "j", skeleton)
+        skeleton = skeleton.replace("c", "k").replace("q", "k").replace("w", "v")
+        skeleton = skeleton.replace("x", "ks").replace("z", "j")
+        skeleton = "".join(ch for ch in skeleton if ch not in "aeiou")
+    return re.sub(r"(.)\1+", r"\1", skeleton)
+
+
+def cross_script_phonetic_match(
+    term: str, candidates: set[str], *, allow_same_script_exact: bool = False
+) -> bool:
+    """Match noisy/cross-script ASR tokens to candidate KB terms via phonetic skeletons."""
+    term_is_dev = any("\u0900" <= ch <= "\u097f" for ch in term)
+    term_skel = phonetic_skeleton(term)
+    if len(term_skel) < 2:
+        return False
+    for candidate in candidates:
+        cand_is_dev = any("\u0900" <= ch <= "\u097f" for ch in candidate)
+        if term_is_dev == cand_is_dev and not allow_same_script_exact:
+            continue
+        cand_skel = phonetic_skeleton(candidate)
+        if len(cand_skel) < 2:
+            continue
+        if len(term_skel) >= (3 if term_is_dev == cand_is_dev else 2) and term_skel == cand_skel:
+            return True
+        if term_is_dev != cand_is_dev and len(term_skel) >= 4 and len(cand_skel) >= 4:
+            if SequenceMatcher(None, term_skel, cand_skel).ratio() >= 0.74:
+                return True
+    return False
+
+
+def query_mentions_phonetic_identity(query: str, identity: str) -> bool:
+    """Detect a spoken/transliterated form of a runtime tenant identity.
+
+    Compare short contiguous token windows rather than embedding any company
+    aliases in code. This catches ASR forms that split one spoken name into
+    multiple Devanagari words while keeping the match bounded to the tenant
+    identity supplied by the caller.
+    """
+    query_words = _WORD_RE.findall(_repair_legacy_utf8(str(query or "").casefold()))
+    identity_words = _WORD_RE.findall(_repair_legacy_utf8(str(identity or "").casefold()))
+    if not query_words or not identity_words:
+        return False
+    identity_skeleton = phonetic_skeleton(" ".join(identity_words))
+    if len(identity_skeleton) < 5:
+        return False
+    min_width = max(1, len(identity_words) - 1)
+    max_width = min(len(query_words), len(identity_words) + 2)
+    for width in range(min_width, max_width + 1):
+        for start in range(0, len(query_words) - width + 1):
+            candidate = " ".join(query_words[start : start + width])
+            candidate_skeleton = phonetic_skeleton(candidate)
+            if len(candidate_skeleton) < 5:
+                continue
+            if candidate_skeleton == identity_skeleton:
+                return True
+            if SequenceMatcher(None, candidate_skeleton, identity_skeleton).ratio() >= 0.76:
+                return True
+    return False
 
 
 def _knowledge_terms(value: str) -> set[str]:
     """Return informative Latin/Hinglish, numeric, and Devanagari terms."""
     terms = set()
-    for raw in _WORD_RE.findall((value or "").casefold()):
+    value = _repair_legacy_utf8(value or "")
+    for raw in _WORD_RE.findall(value.casefold()):
         term = raw.strip("'")
         if len(term) > 1 and term not in _RETRIEVAL_STOPWORDS:
             terms.add(term)
     return terms
+
+
+def query_needs_tenant_identity_context(value: str) -> bool:
+    """Identify organization-fact queries that benefit from the resolved tenant name."""
+    terms = _knowledge_terms(value)
+    identity_fact_terms = _FOUNDER_QUERY_TERMS | _LOCATION_QUERY_TERMS
+    return bool(terms.intersection(identity_fact_terms))
+
+
+def query_is_leadership_question(value: str) -> bool:
+    """Identify leadership queries so separately chunked verified identities are retained."""
+    return bool(_knowledge_terms(value).intersection(_FOUNDER_QUERY_TERMS))
 
 
 _SOCIAL_ONLY_TURNS = frozenset({
@@ -114,11 +426,20 @@ _FOLLOW_UP_MARKERS = frozenset({
     "उसके", "उसकी", "उसका", "इसके", "इसकी", "इसका", "उनके", "उसमें", "इसमें",
     "कीमत", "लागत", "मूल्य", "और", "बारे", "बताइए", "शामिल",
 })
+_FOLLOW_UP_MARKERS |= frozenset({
+    "kitna", "kitne", "kitni", "milta", "milti", "milega", "milegi", "kaam", "madad",
+    "what", "about", "same", "else", "also", "and", "bhi", "phir", "aur",
+    "\u0915\u093f\u0924\u0928\u093e", "\u0915\u093f\u0924\u0928\u0947", "\u0915\u093f\u0924\u0928\u0940",
+    "\u092e\u093f\u0932\u0924\u093e", "\u092e\u093f\u0932\u0924\u0940", "\u092e\u093f\u0932\u0947\u0917\u093e",
+    "\u0915\u093e\u092e", "\u092e\u0926\u0926", "\u0906\u092a\u0915\u0947", "\u0906\u092a\u0915\u0940",
+})
+_SOCIAL_ONLY_TURNS = frozenset(_repair_legacy_utf8(term) for term in _SOCIAL_ONLY_TURNS)
+_FOLLOW_UP_MARKERS = frozenset(_repair_legacy_utf8(term) for term in _FOLLOW_UP_MARKERS)
 
 
 def should_skip_knowledge_retrieval(query: str) -> bool:
     """Skip database retrieval only for exact social turns, never for business questions."""
-    normalized = re.sub(r"[^\w\s]", " ", (query or "").casefold(), flags=re.UNICODE)
+    normalized = re.sub(r"[^\w\s]", " ", _repair_legacy_utf8(query or "").casefold(), flags=re.UNICODE)
     normalized = re.sub(r"\s+", " ", normalized).strip()
     return normalized in _SOCIAL_ONLY_TURNS
 
@@ -131,10 +452,11 @@ def build_contextual_retrieval_query(messages: list[dict], *, max_context_chars:
     )
     if latest_index is None:
         return ""
-    latest = str(messages[latest_index].get("content") or "").strip()
+    latest = _repair_legacy_utf8(str(messages[latest_index].get("content") or "")).strip()
     terms = _knowledge_terms(latest)
     marker_present = bool(terms.intersection(_FOLLOW_UP_MARKERS))
-    if len(terms) > 10 or not marker_present:
+    short_referential_turn = len(terms) <= 2 and bool(terms)
+    if len(terms) > 10 or not (marker_present or short_referential_turn):
         return latest
     recent = [
         str(message.get("content") or "").strip()
@@ -211,10 +533,34 @@ def embed_text(text_value: str) -> list[float]:
 
 
 def chunk_text(raw_text: str, *, chunk_size: int = 800, overlap: int = 120) -> list[str]:
-    """Simple sliding-window chunker on whitespace-normalized text."""
-    normalized = re.sub(r"\s+", " ", raw_text or "").strip()
+    """Chunk at paragraph/FAQ boundaries where possible, with bounded overlap."""
+    normalized = re.sub(r"\s+", " ", normalize_extracted_text(raw_text or "")).strip()
     if not normalized:
         return []
+    # Keep Q/A records and headed sections intact when they fit. Only split an
+    # individual oversized section with the sliding-window fallback.
+    sections = re.split(r"(?=(?:FAQ question:|Question:|Q:|Heading\s*\d*:|Section:))", normalized, flags=re.I)
+    if len(sections) > 1:
+        chunks = []
+        current = ""
+        for section in sections:
+            section = section.strip()
+            if not section:
+                continue
+            if len(section) > chunk_size:
+                if current:
+                    chunks.append(current)
+                    current = ""
+                chunks.extend(chunk_text(section, chunk_size=chunk_size, overlap=overlap))
+            elif current and len(current) + 1 + len(section) <= chunk_size:
+                current = f"{current} {section}"
+            else:
+                if current:
+                    chunks.append(current)
+                current = section
+        if current:
+            chunks.append(current)
+        return chunks
     chunks = []
     start = 0
     while start < len(normalized):
@@ -250,7 +596,7 @@ def format_structured_knowledge(source_type: str, title: str, content: str) -> s
 
 def normalize_extracted_text(value: str) -> str:
     """Normalize extraction whitespace while preserving paragraph boundaries."""
-    value = (value or "").replace("\x00", "")
+    value = _repair_legacy_utf8((value or "").replace("\x00", ""))
     lines = [re.sub(r"[\t\u00a0 ]+", " ", line).strip() for line in value.splitlines()]
     lines = [line for line in lines if line]
     return "\n".join(lines).strip()
@@ -276,11 +622,13 @@ def extract_uploaded_document(ext: str, data: bytes) -> tuple[str, list[dict]]:
             raise ValueError("Password-protected PDFs are not supported.")
         for page_number, page in enumerate(reader.pages, start=1):
             page_text = normalize_extracted_text(page.extract_text() or "")
-            if page_text:
-                segments.append({
-                    "text": page_text,
-                    "metadata": {"format": "pdf", "page_number": page_number},
-                })
+            # Keep an explicit segment for every physical page (including
+            # image-only pages) so page numbering and coverage are auditable.
+            segments.append({
+                "text": page_text,
+                "metadata": {"format": "pdf", "page_number": page_number,
+                             "empty_page": not bool(page_text)},
+            })
         text_value = "\n\n".join(
             f"[Page {segment['metadata']['page_number']}]\n{segment['text']}"
             for segment in segments
@@ -601,6 +949,7 @@ async def ingest_document(
         document.status = KnowledgeStatus.PROCESSED.value
         document.error = None
     except Exception as exc:  # noqa: BLE001
+        document.chunk_count = 0
         document.status = KnowledgeStatus.FAILED.value
         document.error = str(exc)[:2000]
 
@@ -618,7 +967,29 @@ async def search_knowledge(
     terms, preventing unrelated hash collisions from passing as evidence.
     """
     started_at = time.perf_counter()
-    query_terms = _knowledge_terms(query)
+    query = _repair_legacy_utf8(query or "")
+    contextual_match = re.search(
+        r"Recent conversation context:\s*(.*?)\s*Follow-up question:\s*(.*)$",
+        query,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if contextual_match:
+        context_text, latest_question = contextual_match.groups()
+        latest_terms = _knowledge_terms(latest_question)
+        context_tokens = [
+            token.casefold().strip("'")
+            for token in _WORD_RE.findall(_repair_legacy_utf8(context_text))
+            if len(token.strip("'")) > 1 and token.casefold().strip("'") not in _RETRIEVAL_STOPWORDS
+        ]
+        # Recent turns help resolve short references; cap their contribution so
+        # an older conversational topic cannot swamp the caller's new question.
+        context_terms = list(dict.fromkeys(reversed(context_tokens[-6:])))
+        context_term_set = set(context_terms)
+        query_terms = latest_terms | context_term_set if len(latest_terms) <= 5 else latest_terms
+        query = " ".join([latest_question, *context_terms])
+    else:
+        latest_terms = set()
+        query_terms = _knowledge_terms(query)
     if not query_terms:
         logger.info(
             "knowledge_retrieval_completed", tenant_id=str(tenant_id), query_term_count=0,
@@ -633,7 +1004,13 @@ async def search_knowledge(
     search_terms = set().union(*expanded_terms.values())
     query_embedding = embed_text(query)
     embedding_literal = "[" + ",".join(f"{v:.6f}" for v in query_embedding) + "]"
-    lexical_conditions = [f"kc.content ILIKE :term_{index}" for index, _ in enumerate(sorted(search_terms))]
+    # Include document metadata in candidate selection too: FAQ/Product labels
+    # and page titles can carry the caller's terms even when chunk prose does not.
+    lexical_conditions = [
+        f"(kc.content ILIKE :term_{index} OR kd.title ILIKE :term_{index} "
+        f"OR kd.source_type ILIKE :term_{index})"
+        for index, _ in enumerate(sorted(search_terms))
+    ]
     lexical_params = {
         f"term_{index}": f"%{term}%" for index, term in enumerate(sorted(search_terms))
     }
@@ -661,44 +1038,139 @@ async def search_knowledge(
                 "embedding": embedding_literal,
                 "tenant_id": str(tenant_id),
                 "processed_status": KnowledgeStatus.PROCESSED.value,
-                "max_vector_distance": max(0.0, min(1.0, 1.0 - similarity_threshold)),
+                # Retrieve a wider candidate pool for noisy/colloquial speech
+                # spelling drift; lexical/fuzzy scoring below still gates hits.
+                "max_vector_distance": max(0.0, min(1.0, 1.0 - min(similarity_threshold, 0.15))),
                 "candidate_limit": candidate_limit,
                 **lexical_params,
             },
         )
+        mappings = getattr(result, "mappings", None)
+        if not callable(mappings):
+            raise TypeError("database execute result does not expose mappings()")
+        mapped_result = mappings()
+        all_rows = getattr(mapped_result, "all", None)
+        if not callable(all_rows):
+            raise TypeError("database mapping result does not expose all()")
+        rows = all_rows()
+        if not isinstance(rows, (list, tuple)) or any(not isinstance(row, Mapping) for row in rows):
+            raise TypeError("database result rows are not mapping objects")
+        if not rows:
+            try:
+                fallback_result = await db.execute(
+                    text(
+                        """
+                        SELECT kc.content, kc.metadata_json, kc.document_id, kd.title,
+                               kd.source_type, kd.source_url,
+                               1 - (kc.embedding <=> :embedding) AS semantic_similarity
+                        FROM knowledge_chunks kc
+                        JOIN knowledge_documents kd ON kd.id = kc.document_id
+                        WHERE kc.tenant_id = :tenant_id
+                          AND kd.tenant_id = :tenant_id
+                          AND kd.status = :processed_status
+                        ORDER BY kc.embedding <=> :embedding
+                        LIMIT :candidate_limit
+                        """
+                    ),
+                    {
+                        "embedding": embedding_literal,
+                        "tenant_id": str(tenant_id),
+                        "processed_status": KnowledgeStatus.PROCESSED.value,
+                        "candidate_limit": candidate_limit,
+                    },
+                )
+                fb_mappings = getattr(fallback_result, "mappings", None)
+                fb_all = getattr(fb_mappings(), "all", None) if callable(fb_mappings) else None
+                fb_rows = fb_all() if callable(fb_all) else []
+                if isinstance(fb_rows, (list, tuple)) and all(isinstance(r, Mapping) for r in fb_rows):
+                    rows = fb_rows
+            except Exception:
+                pass
     except Exception as exc:
         logger.warning(
-            "knowledge_retrieval_failed", tenant_id=str(tenant_id), error_type=type(exc).__name__,
-            missing_name=getattr(exc, "name", None) if isinstance(exc, NameError) else None,
+            "knowledge_retrieval_failed", tenant_id=str(tenant_id),
+            **sanitized_exception_diagnostics(exc), stage="execute_or_result_mapping",
             query_term_count=len(query_terms), candidate_chunk_count=0, retrieved_chunk_count=0,
             source_ids=[], retrieval_duration_ms=round((time.perf_counter() - started_at) * 1000, 1),
         )
         raise
-    rows = result.mappings().all()
     scored = []
     for row in rows:
-        content = str(row["content"] or "")
+        content = str(row.get("content") or "")
+        content_words = [
+            raw.strip("'") for raw in _WORD_RE.findall(_repair_legacy_utf8(content).casefold()) if raw.strip("'")
+        ]
         content_terms = _knowledge_terms(content)
+        title_terms = _knowledge_terms(str(row.get("title") or ""))
+        source_type_term = str(row.get("source_type") or "").strip().casefold()
+        matchable_terms = set(content_terms) | title_terms
+        matchable_terms.update(
+            content_words[idx] + content_words[idx + 1]
+            for idx in range(len(content_words) - 1)
+            if len(content_words[idx]) >= 2 and len(content_words[idx + 1]) >= 2
+        )
+        if source_type_term:
+            matchable_terms.add(source_type_term)
+        matchable_stems = {
+            cand[:-1] if len(cand) >= 4 and cand.endswith("s") else cand
+            for cand in matchable_terms
+        }
         matched_terms = {
             term for term, aliases in expanded_terms.items()
-            if aliases.intersection(content_terms)
+            if aliases.intersection(matchable_terms)
         }
-        lexical_score = len(matched_terms) / len(query_terms)
-        specific_terms = query_terms.difference(_GENERIC_RETRIEVAL_TERMS)
-        minimum_specific_matches = math.ceil(len(specific_terms) * 0.75)
-        if (
-            not matched_terms
-            or lexical_score < similarity_threshold
-            or len(matched_terms.intersection(specific_terms)) < minimum_specific_matches
-        ):
+        if matchable_terms:
+            for term in query_terms.difference(matched_terms):
+                # Dynamic fuzzy + phonetic token matching catches ASR/cross-script
+                # spelling variants without embedding any hardcoded business aliases.
+                term_stem = term[:-1] if len(term) >= 4 and term.endswith("s") else term
+                if term_stem in matchable_stems or (
+                    len(term) >= 4 and any(
+                        SequenceMatcher(None, term, candidate).ratio() >= 0.72
+                        for candidate in matchable_terms if len(candidate) >= 4
+                    )
+                ) or cross_script_phonetic_match(term, matchable_terms, allow_same_script_exact=True):
+                    matched_terms.add(term)
+        combined_score = len(matched_terms) / len(query_terms)
+        matched_latest = matched_terms.intersection(latest_terms) if latest_terms else matched_terms
+        latest_score = (len(matched_latest) / len(latest_terms)) if latest_terms else combined_score
+        lexical_score = max(combined_score, latest_score)
+        latest_specific = latest_terms.difference(_GENERIC_RETRIEVAL_TERMS) if latest_terms else set()
+        query_specific = query_terms.difference(_GENERIC_RETRIEVAL_TERMS)
+        # For scoped company questions the subject name may be omitted from
+        # KB prose (or split/misheard by ASR). Require evidence for the intent
+        # category, not an exact repetition of the tenant name in every chunk.
+        intent_terms = query_terms.intersection(
+            _SERVICE_QUERY_TERMS | _FOUNDER_QUERY_TERMS | _PLATFORM_QUERY_TERMS
+            | _SOLUTION_QUERY_TERMS | _WEBSITE_QUERY_TERMS | _INFO_QUERY_TERMS
+            | _LOCATION_QUERY_TERMS
+        )
+        specific_terms = latest_specific or intent_terms or query_specific
+        # ASR-heavy service/founder questions often contain several dynamic
+        # organization tokens that are absent from descriptive KB prose.
+        # Require at least one informative overlap, not half of every entity
+        # token; tenant/status scoping and the lexical/vector gates still apply.
+        minimum_specific_matches = 1 if specific_terms else 0
+        semantic_score = float(row.get("semantic_similarity") or 0.0)
+        lexical_supported = (
+            bool(matched_terms)
+            # Cross-script/noisy questions often retain only one strong
+            # founder/location/product cue after tokenization. Keep the
+            # informative-overlap requirement above, but don't reject that
+            # cue solely because unrelated transliterated filler lowered the
+            # whole-query ratio.
+            and lexical_score >= min(similarity_threshold, 0.15)
+            and len(matched_terms.intersection(specific_terms)) >= minimum_specific_matches
+        )
+        semantic_supported = semantic_score >= max(0.66, similarity_threshold + 0.25)
+        if not lexical_supported and not semantic_supported:
             continue
-        semantic_score = float(row["semantic_similarity"] or 0.0)
         scored.append({
             "content": content,
-            "score": round(lexical_score, 4),
+            "score": round(max(lexical_score, semantic_score * 0.75), 4),
             "semantic_score": semantic_score,
-            "document_title": row["title"],
-            "document_id": row["document_id"],
+            "document_title": row.get("title"),
+            "document_id": row.get("document_id"),
             "source_type": row.get("source_type"),
             "source_url": _safe_source_url(row.get("source_url")),
             "source_metadata": _source_metadata(row.get("metadata_json")),
@@ -706,14 +1178,22 @@ async def search_knowledge(
     scored.sort(key=lambda item: (item["score"], item["semantic_score"]), reverse=True)
     retrieved = scored[:max(1, top_k)]
     if not retrieved:
-        empty_processed_result = await db.execute(
-            select(func.count(KnowledgeDocument.id)).where(
-                KnowledgeDocument.tenant_id == tenant_id,
-                KnowledgeDocument.status == KnowledgeStatus.PROCESSED.value,
-                KnowledgeDocument.chunk_count == 0,
+        try:
+            empty_processed_result = await db.execute(
+                select(func.count(KnowledgeDocument.id)).where(
+                    KnowledgeDocument.tenant_id == tenant_id,
+                    KnowledgeDocument.status == KnowledgeStatus.PROCESSED.value,
+                    KnowledgeDocument.chunk_count == 0,
+                )
             )
-        )
-        empty_processed_count = int(empty_processed_result.scalar_one() or 0)
+            scalar_one = getattr(empty_processed_result, "scalar_one", None)
+            empty_processed_count = int((scalar_one() if callable(scalar_one) else 0) or 0)
+        except Exception as exc:
+            logger.warning(
+                "knowledge_empty_document_diagnostic_failed", tenant_id=str(tenant_id),
+                **sanitized_exception_diagnostics(exc), stage="empty_chunk_count",
+            )
+            empty_processed_count = 0
         if empty_processed_count:
             logger.warning(
                 "knowledge_processed_documents_without_chunks",

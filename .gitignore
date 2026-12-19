@@ -1,6 +1,7 @@
 .env
 .env.backup
 .env.local
+.env.vobiz
 .audit/
 __pycache__/
 .pytest_cache/

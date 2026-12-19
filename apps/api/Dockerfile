@@ -12,10 +12,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Bundle the pinned Piper voice assets so calls never download models at runtime.
 RUN mkdir -p /opt/piper/voices \
-    && for voice in hi_IN-priyamvada-medium en_GB-aru-medium; do \
+    && for voice in hi_IN-priyamvada-medium en_US-kristin-medium; do \
         case "$voice" in \
           hi_IN-priyamvada-medium) voice_path="hi/hi_IN/priyamvada/medium" ;; \
-          en_GB-aru-medium) voice_path="en/en_GB/aru/medium" ;; \
+          en_US-kristin-medium) voice_path="en/en_US/kristin/medium" ;; \
         esac; \
         curl -fsSL "https://huggingface.co/rhasspy/piper-voices/resolve/main/${voice_path}/${voice}.onnx" -o "/opt/piper/voices/${voice}.onnx"; \
         curl -fsSL "https://huggingface.co/rhasspy/piper-voices/resolve/main/${voice_path}/${voice}.onnx.json" -o "/opt/piper/voices/${voice}.onnx.json"; \

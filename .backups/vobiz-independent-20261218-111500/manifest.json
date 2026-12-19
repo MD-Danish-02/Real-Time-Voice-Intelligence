@@ -1,0 +1,45 @@
+﻿{
+    "files":  [
+                  {
+                      "sha256":  "DF0ED87702062A985E87FCC2029D8E1379F49E031730BED0D4EB56E33CE39F62",
+                      "path":  ".gitignore"
+                  },
+                  {
+                      "sha256":  "9D9B64F2649AFAEA0E6F1174EDD064C16D515F06B1680B3134F4FCA1FE84506C",
+                      "path":  "calls.py"
+                  },
+                  {
+                      "sha256":  "DF011475C600C72AAACAEEA880182CDCDC4856BF35CAE7AB5B3392328B9EEE3A",
+                      "path":  "main.py"
+                  },
+                  {
+                      "sha256":  "0AAB91066BFF8B592045DFE34F1B6C8E898EE2C59FB689DFC4490057DCDFC0B9",
+                      "path":  "apps/api/app/api/v1/__init__.py"
+                  },
+                  {
+                      "sha256":  "9316E7A877C2199FF532DDC1832435B2B3D62D1F7D7CE893140A71A1B4502916",
+                      "path":  "apps/api/app/providers/provider_safety.py"
+                  },
+                  {
+                      "sha256":  "1DBC73855509F62FB35AC1366EB5C92A11EF3FBFB47D7914E4C4B561909B6316",
+                      "path":  "apps/api/app/providers/telephony/factory.py"
+                  },
+                  {
+                      "sha256":  "38B4A77460ECAA4B20758BF0BC9E417A94615BC2D939ABE352E3D12E8673E2CE",
+                      "path":  "apps/api/app/services/call_service.py"
+                  },
+                  {
+                      "sha256":  "7301277284829E69822BD50FB86F6184461ED02F2C2A191DAEE35CB344204781",
+                      "path":  "apps/api/app/workers/celery_app.py"
+                  },
+                  {
+                      "sha256":  "FF300FE8C07319C90AE29F3DF3B6B78BFFA44B889BE3FC4CE3363FE7B567AA1C",
+                      "path":  "apps/api/app/workers/tasks.py"
+                  },
+                  {
+                      "sha256":  "9462F0BF79F6E29A15AC4A0A393DC7E38868D8C1E2620790E2AC9717DDF3C992",
+                      "path":  "apps/api/tests/test_outbound_pipeline_routing.py"
+                  }
+              ],
+    "created_utc":  "2026-12-18T07:14:51.8163214Z"
+}

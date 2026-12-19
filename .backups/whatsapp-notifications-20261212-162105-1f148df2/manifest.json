@@ -1,0 +1,86 @@
+﻿{
+    "created_at":  "2026-12-12T16:21:06.2707295+05:30",
+    "workspace_root":  "C:\\Users\\Aman\\OneDrive - VVNT\\Documents\\ChatGPT\\AI-Final-Voice-Agent",
+    "files":  [
+                  {
+                      "path":  ".env.example",
+                      "existed":  true,
+                      "sha256":  "8759AA7E03E2D6E7ABD187E9D014E961D697A2ACC33050B1D8D7C8B3AE0E9256"
+                  },
+                  {
+                      "path":  "apps/api/app/core/config.py",
+                      "existed":  true,
+                      "sha256":  "DFC5605373319FC41E89FA62B9292DBE879D0A66EA134075C531DBC5A081F0AC"
+                  },
+                  {
+                      "path":  "apps/api/app/models/scheduling.py",
+                      "existed":  true,
+                      "sha256":  "F93196E1DC2FE2AC4D2E12ED15CB8FD1F76E3C06511FDC078F8923E827DD058E"
+                  },
+                  {
+                      "path":  "apps/api/app/providers/whatsapp/base.py",
+                      "existed":  true,
+                      "sha256":  "690A188B8A2EB9F1810DFDC7E8454226947F6C0052C417E290DF52C86D4DE12F"
+                  },
+                  {
+                      "path":  "apps/api/app/api/v1/webhooks.py",
+                      "existed":  true,
+                      "sha256":  "0883626AECEF8CDB205015BC62C74F374256C4931B5A49678BF9B87962824871"
+                  },
+                  {
+                      "path":  "apps/api/app/api/v1/integrations.py",
+                      "existed":  true,
+                      "sha256":  "875C597B99E978A025D09992DA4066A8A6F5639CCE398454831184F70ABAC305"
+                  },
+                  {
+                      "path":  "apps/api/app/api/v1/meetings.py",
+                      "existed":  true,
+                      "sha256":  "D0B4AA8D860219373B7407E0CEA0F32342249307C6D070DDD34A8494DD7F0048"
+                  },
+                  {
+                      "path":  "apps/api/app/api/v1/plivo.py",
+                      "existed":  true,
+                      "sha256":  "FD50CEABE0FB70106EA4FB6292832C47F30DA0EB1716EE242491FB25AB0D6806"
+                  },
+                  {
+                      "path":  "apps/api/app/workers/tasks.py",
+                      "existed":  true,
+                      "sha256":  "04BCE94C56546848DE800B613E183EDFD1A78F8F10AC5A61054F1F1E9911712E"
+                  },
+                  {
+                      "path":  "apps/api/app/workers/celery_app.py",
+                      "existed":  true,
+                      "sha256":  "571FC2A55A27F3D8CEAF428118BB11217B3EBD65DB9F71A7FEF78EEA0B7608B5"
+                  },
+                  {
+                      "path":  "apps/web/app/WorkspaceModules.tsx",
+                      "existed":  true,
+                      "sha256":  "CD8CD78FE160CE21B138A70EA41E3647DA3DB9060FDA17D9FB1330A179B52D69"
+                  },
+                  {
+                      "path":  "apps/web/lib/types.ts",
+                      "existed":  true,
+                      "sha256":  "3D9409F2B2F1C764119A005A482A5E7C792784A15B2B7EEDB71D25B41B1889CF"
+                  },
+                  {
+                      "path":  "apps/api/app/services/whatsapp_notification_service.py",
+                      "existed":  false,
+                      "sha256":  null
+                  },
+                  {
+                      "path":  "apps/api/alembic/versions/0009_whatsapp_notification_idempotency.py",
+                      "existed":  false,
+                      "sha256":  null
+                  },
+                  {
+                      "path":  "apps/api/tests/test_whatsapp_notifications.py",
+                      "existed":  false,
+                      "sha256":  null
+                  },
+                  {
+                      "path":  "apps/api/app/voice_pipeline/agent_tools.py",
+                      "existed":  true,
+                      "sha256":  "4945BE013AC96F39255F7319A0D121F4FBDA4A88BB6F4464E7CC3C34AA5392C9"
+                  }
+              ]
+}

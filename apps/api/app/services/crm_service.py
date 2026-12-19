@@ -22,30 +22,68 @@ from app.providers.crm.factory import get_crm_provider
 
 logger = get_logger("services.crm")
 
-_PHONE_CLEAN_RE = re.compile(r"[^\d+]")
+_PHONE_FORMATTING_RE = re.compile(r"[\s().-]")
+_SCIENTIFIC_PHONE_RE = re.compile(r"\d+(?:\.\d+)?[eE][+-]?\d+")
 
 
 def normalize_phone(raw_phone: Optional[str]) -> Optional[str]:
     """
-    Conservative E.164-ish normalization: strips formatting, assumes an
-    Indian mobile number (10 digits, no country code) defaults to +91.
-    This is intentionally simple and documented rather than a full
-    libphonenumber integration, so behavior is easy to audit and adjust
-    per deployment.
+    Normalize Indian mobile numbers to country-code digits (91XXXXXXXXXX).
+    Reject scientific notation and malformed lengths rather than guessing;
+    explicit international numbers are accepted only when they are E.164-sized.
     """
     if not raw_phone:
         return None
-    cleaned = _PHONE_CLEAN_RE.sub("", raw_phone)
-    if not cleaned:
+    raw = str(raw_phone).strip()
+    if not raw or _SCIENTIFIC_PHONE_RE.fullmatch(raw) or re.search(r"[eE]", raw):
         return None
-    if cleaned.startswith("+"):
-        return cleaned
-    digits = cleaned
+    if raw.count("+") > 1 or ("+" in raw and not raw.startswith("+")):
+        return None
+    cleaned = _PHONE_FORMATTING_RE.sub("", raw)
+    explicit_international = cleaned.startswith("+")
+    digits = cleaned[1:] if explicit_international else cleaned
+    if not re.fullmatch(r"[0-9]+", digits):
+        return None
     if len(digits) == 10:
-        return f"+91{digits}"
-    if len(digits) == 12 and digits.startswith("91"):
-        return f"+{digits}"
-    return f"+{digits}"
+        return f"91{digits}" if digits[0] in "6789" else None
+    if len(digits) == 12 and digits.startswith("91") and digits[2] in "6789":
+        return digits
+    if explicit_international and 8 <= len(digits) <= 15 and digits[0] != "0":
+        return digits
+    return None
+
+
+def display_lead_phone(
+    phone: Optional[str], normalized_phone: Optional[str] = None,
+    source_metadata_json: Optional[str] = None,
+) -> Optional[str]:
+    """Keep source numbers visible; strict dial validation must not erase them.
+
+    Older syncs may have cleared phone while retaining its original source
+    field. Recover that field for display only, never for automatic dialing.
+    Do not infer numbers from unrelated cells or another lead/call.
+    """
+    for value in (phone, normalized_phone):
+        if isinstance(value, str) and value.strip():
+            return normalize_phone(value) or value.strip()
+    try:
+        source = json.loads(source_metadata_json or "{}")
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(source, dict):
+        return None
+    candidates = set()
+    for key, value in source.items():
+        if not isinstance(key, str) or key.strip().casefold() not in {
+            "phone", "phone number", "mobile", "mobile number", "contact number", "cell",
+        }:
+            continue
+        if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value).strip():
+            candidates.add(str(value).strip())
+    if len(candidates) == 1:
+        value = candidates.pop()
+        return normalize_phone(value) or value
+    return None
 
 
 def _crm_status_update_may_trigger_first_call(
@@ -166,12 +204,13 @@ async def _upsert_lead(db: AsyncSession, tenant_id: uuid.UUID, connection: CRMCo
     # Google Sheets formerly keyed rows by position. When upgrading those
     # records to a stable external-ID/phone key, reconcile only an unambiguous
     # same-provider phone match rather than creating a duplicate lead.
-    if lead is None and connection.provider == "google_sheets" and normalized.phone:
+    normalized_phone = normalize_phone(normalized.phone)
+    if lead is None and connection.provider == "google_sheets" and normalized_phone:
         phone_match = await db.execute(
             select(Lead).where(
                 Lead.tenant_id == tenant_id,
                 Lead.crm_provider == connection.provider,
-                Lead.normalized_phone == normalize_phone(normalized.phone),
+                Lead.normalized_phone == normalized_phone,
             ).limit(2)
         )
         matches = phone_match.scalars().all()
@@ -189,8 +228,10 @@ async def _upsert_lead(db: AsyncSession, tenant_id: uuid.UUID, connection: CRMCo
     prior_crm_status = lead.crm_status
 
     lead.name = normalized.name
-    lead.phone = normalized.phone
-    lead.normalized_phone = normalize_phone(normalized.phone)
+    # Keep the source value available for review; only normalized_phone is a
+    # validated number. The final pre-dial guard validates both fields again.
+    lead.phone = normalized_phone or (str(normalized.phone).strip() if normalized.phone else None)
+    lead.normalized_phone = normalized_phone
     lead.email = normalized.email
     lead.company = normalized.company
     lead.crm_status = normalized.crm_status

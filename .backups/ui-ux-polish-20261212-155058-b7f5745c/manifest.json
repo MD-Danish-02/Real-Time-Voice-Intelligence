@@ -1,0 +1,16 @@
+﻿{
+    "created_utc":  "2026-12-12T10:20:58.5459814Z",
+    "workspace_root":  "C:\\Users\\Aman\\OneDrive - VVNT\\Documents\\ChatGPT\\AI-Final-Voice-Agent",
+    "files":  [
+                  {
+                      "original_path":  "apps/web/app/WorkspaceModules.tsx",
+                      "backup_path":  "apps/web/app/WorkspaceModules.tsx",
+                      "sha256":  "C47900EF4D64D18164821DD478E6675F6B702A7B2EC02FB091EFB462C1A293EB"
+                  },
+                  {
+                      "original_path":  "apps/web/app/page.tsx",
+                      "backup_path":  "apps/web/app/page.tsx",
+                      "sha256":  "1D22F952B4187D43B9CE12CFF42586955F66D19489C0262FF124B0D1C76DF21D"
+                  }
+              ]
+}

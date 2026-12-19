@@ -7,8 +7,9 @@ free-text output beyond the arguments schema allows.
 """
 import uuid
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,25 @@ from app.providers.whatsapp.base import get_whatsapp_provider
 from app.services.knowledge_service import search_knowledge
 from app.services.integration_service import get_calendar_access_token
 from app.services import crm_service
+
+
+def resolve_meeting_start(start_iso: str, timezone_name: str) -> datetime:
+    """Interpret naive caller times in tenant local time and reject DST gaps/folds."""
+    value = datetime.fromisoformat(start_iso)
+    zone = ZoneInfo(timezone_name)
+    if value.tzinfo is not None:
+        return value.astimezone(timezone.utc)
+    first = value.replace(tzinfo=zone, fold=0)
+    second = value.replace(tzinfo=zone, fold=1)
+    first_roundtrip = first.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None)
+    second_roundtrip = second.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None)
+    first_valid = first_roundtrip == value
+    second_valid = second_roundtrip == value
+    if not first_valid and not second_valid:
+        raise ValueError("nonexistent local time in tenant timezone")
+    if first_valid and second_valid and first.utcoffset() != second.utcoffset():
+        raise ValueError("ambiguous local time; ask the caller to choose a specific time")
+    return (first if first_valid else second).astimezone(timezone.utc)
 
 TOOL_SCHEMAS: list[dict] = [
     {"name": "get_lead", "description": "Get full details for the current lead.",
@@ -160,7 +180,7 @@ class AgentToolExecutor:
                                    **{k: v for k, v in kwargs.items() if k in ("base_url", "auth_header", "activity_path", "instance_url")})
         return {"logged": True}
 
-    async def _tool_check_calendar(self, duration_minutes: int = 30) -> dict:
+    async def _tool_check_calendar(self, day: str = "", duration_minutes: int = 30) -> dict:
         if not self.rules.meeting_booking_enabled:
             return {"available": False, "reason": "Meeting booking disabled for this tenant"}
         provider_name = settings.CALENDAR_PROVIDER_MODE
@@ -169,12 +189,18 @@ class AgentToolExecutor:
             access_token = await get_calendar_access_token(self.db, self.tenant_id) if provider_name == "google" else ""
         except Exception as exc:  # return an explicit, actionable tool result to the agent
             return {"available": False, "reason": str(exc)}
-        tomorrow = datetime.now(timezone.utc) + timedelta(days=1)
         try:
-            slots = await provider.check_availability(access_token=access_token, day=tomorrow, duration_minutes=duration_minutes)
+            zone = ZoneInfo(self.rules.timezone)
+            requested_day = date.fromisoformat(day) if day else datetime.now(zone).date() + timedelta(days=1)
+            local_day = datetime.combine(requested_day, time.min, tzinfo=zone)
+        except (ValueError, KeyError):
+            return {"available": False, "reason": "invalid local date or tenant timezone"}
+        try:
+            slots = await provider.check_availability(access_token=access_token, day=local_day, duration_minutes=duration_minutes)
         except Exception as exc:
             return {"available": False, "reason": str(exc)}
-        return {"slots": [s.start.isoformat() for s in slots]}
+        now = datetime.now(timezone.utc)
+        return {"slots": [s.start.astimezone(timezone.utc).isoformat() for s in slots if s.start.astimezone(timezone.utc) > now]}
 
     async def _tool_book_meeting(self, start_iso: str, duration_minutes: int = 30,
                                   title: str = "Demo Call") -> dict:
@@ -182,9 +208,14 @@ class AgentToolExecutor:
             return {"booked": False, "reason": "Meeting booking disabled for this tenant"}
         provider_name = settings.CALENDAR_PROVIDER_MODE
         provider = get_calendar_provider(provider_name)
-        start = datetime.fromisoformat(start_iso)
-        if start.tzinfo is None:
-            start = start.replace(tzinfo=timezone.utc)
+        if duration_minutes not in {15, 30, 45, 60} or not title.strip():
+            return {"booked": False, "reason": "invalid meeting details"}
+        try:
+            start = resolve_meeting_start(start_iso, self.rules.timezone)
+        except (ValueError, KeyError):
+            return {"booked": False, "reason": "invalid or ambiguous meeting time"}
+        if start <= datetime.now(timezone.utc):
+            return {"booked": False, "reason": "meeting time must be in the future"}
         try:
             access_token = await get_calendar_access_token(self.db, self.tenant_id) if provider_name == "google" else ""
             booked = await provider.book_meeting(access_token=access_token, title=title, start=start,
@@ -199,18 +230,33 @@ class AgentToolExecutor:
         )
         if self.db is not None:
             self.db.add(meeting)
-            await self.db.flush()
-        return {"booked": True, "meeting_id": str(meeting.id), "join_url": booked.join_url}
+            try:
+                await self.db.commit()
+            except Exception:
+                await self.db.rollback()
+                try:
+                    await provider.cancel_meeting(access_token=access_token, external_event_id=booked.external_event_id)
+                except Exception:
+                    pass
+                return {"booked": False, "reason": "meeting was reserved externally but local persistence failed"}
+        else:
+            try:
+                await provider.cancel_meeting(access_token=access_token, external_event_id=booked.external_event_id)
+            except Exception:
+                pass
+            return {"booked": False, "reason": "meeting persistence unavailable"}
+        return {"booked": True, "meeting_id": str(meeting.id), "start_iso": start.isoformat(), "duration_minutes": duration_minutes, "join_url": booked.join_url}
 
     async def _tool_send_whatsapp(self, message: str) -> dict:
         if not self.rules.whatsapp_enabled or not self.lead.phone:
             return {"sent": False, "reason": "WhatsApp disabled or lead has no phone number"}
-        provider = get_whatsapp_provider(settings.WHATSAPP_PROVIDER_MODE)
+        provider = get_whatsapp_provider()
         result = await provider.send_message(to_number=self.lead.phone, body=message)
         if self.db is not None:
             self.db.add(WhatsAppMessage(
                 tenant_id=self.tenant_id, lead_id=self.lead.id, call_id=self.call_id, to_number=self.lead.phone,
-                body=message, status=result.status, provider_message_id=result.provider_message_id,
+                body=message, status=result.status, provider=result.provider_name,
+                provider_message_id=result.provider_message_id,
             ))
             await self.db.flush()
         return {"sent": True, "provider_message_id": result.provider_message_id}
